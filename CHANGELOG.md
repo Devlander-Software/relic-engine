@@ -15,6 +15,7 @@ First extraction from a shipping game. Private; the API may still change before 
 - `RoomFlood` and `IFloodRules`: reachability flood fill across rooms, doors, stairs and extra moves.
 - `Door` with `IDoorHost`: locked, boss and shutter doors; the game supplies keys, sounds and models.
 - `IRoomRequirement`, `PuzzleTriggerBase`, `IHookTarget`, `HookPostBase`, and `RoomPuzzle.AllRequirementsMet`: reusable room-shutter puzzle triggers (torches, eye switches) and grapple/hookshot anchor posts.
+- `DamageKind`, `ILiftable`, `IBreakableObstacle`, `IDamageReceiver`, `BreakableObstacleBase`, and `ThrownObstacleBase` in `Breakable.cs`: reusable tile obstacle / lift-and-throw / tool-requirement state machine and physics flight trajectory.
 - `LootContainerBase`, `ShopCounterBase`, `BarkSpeakerBase`, and `MilestoneAltarBase` in `Interaction.cs`: reusable persistent chests, currency-gated shop counters, cycling bark speakers, and threshold reward altars.
 - `NpcDef`, `DialogueSession`, `IDialogueHost`: a small conditional dialogue graph with structured effects.
 - `SaveFile`, `Persistent`, `IPersistenceHost`, `IPersistentRestorable`: atomic JSON save slot and "this object's change is saved" markers.
