@@ -1,0 +1,28 @@
+{
+  "name": "com.devlander.relic-engine",
+  "version": "0.1.0",
+  "displayName": "Devlander Relic Engine",
+  "description": "Data-driven room-by-room adventure toolkit for Unity: tile-grid rooms, item-gated progression conditions, saves, doors, dialogue and a reachability solver.",
+  "unity": "6000.5",
+  "keywords": [
+    "rooms",
+    "adventure",
+    "tilemap",
+    "progression",
+    "save-system",
+    "dialogue",
+    "metroidvania",
+    "puzzle"
+  ],
+  "author": {
+    "name": "Devlander Software"
+  },
+  "documentationUrl": "https://github.com/Devlander-Software/relic-engine#readme",
+  "changelogUrl": "https://github.com/Devlander-Software/relic-engine/blob/main/CHANGELOG.md",
+  "licensesUrl": "https://github.com/Devlander-Software/relic-engine/blob/main/LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Devlander-Software/relic-engine.git"
+  },
+  "private": true
+}

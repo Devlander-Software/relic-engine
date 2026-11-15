@@ -1,0 +1,18 @@
+{
+  "name": "Devlander.RelicEngine.Editor",
+  "rootNamespace": "Devlander.RelicEngine.Editor",
+  "references": [
+    "Devlander.RelicEngine.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

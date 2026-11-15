@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this package are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
+[semantic versioning](https://semver.org/).
+
+## [0.1.0] - Unreleased
+
+First extraction from a shipping game. Private; the API may still change before 1.0.
+
+### Added
+- `ConditionEvaluator` / `ConditionVocabulary`: boolean item-gating expressions (`sword | (seeds & boots)`, `gloves:2`, `!flippers`, `f.flag`, verbs).
+- `Inventory` with a game-supplied `IItemCatalog`: integer item ids, caps, story flags, per-world counters.
+- `RoomGrid`, `TileSet`, `RoomDefBase`, `WorldDefBase`: character-grid rooms, doorway rules, world validation.
+- `RoomFlood` and `IFloodRules`: reachability flood fill across rooms, doors, stairs and extra moves.
+- `Door` with `IDoorHost`: locked, boss and shutter doors; the game supplies keys, sounds and models.
+- `IRoomRequirement`, `PuzzleTriggerBase`, `IHookTarget`, `HookPostBase`, and `RoomPuzzle.AllRequirementsMet`: reusable room-shutter puzzle triggers (torches, eye switches) and grapple/hookshot anchor posts.
+- `LootContainerBase`, `ShopCounterBase`, `BarkSpeakerBase`, and `MilestoneAltarBase` in `Interaction.cs`: reusable persistent chests, currency-gated shop counters, cycling bark speakers, and threshold reward altars.
+- `NpcDef`, `DialogueSession`, `IDialogueHost`: a small conditional dialogue graph with structured effects.
+- `SaveFile`, `Persistent`, `IPersistenceHost`, `IPersistentRestorable`: atomic JSON save slot and "this object's change is saved" markers.
+- `CameraRig` / `CameraRigSettings`: room-to-room camera slide with configurable pitch, FOV and distance.
+- `SoundHub`: sound hooks with play counts, bank lookup and placeholder fallback.
+- `AnimDriver`: name-based Animator driver.
+- Editor inspectors for room and world assets; EditMode tests for conditions, rooms, flood fill, dialogue, saves.
