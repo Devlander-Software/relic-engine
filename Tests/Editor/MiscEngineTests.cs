@@ -53,6 +53,7 @@ namespace Devlander.RelicEngine.Tests
         {
             public readonly System.Collections.Generic.List<string> Done = new System.Collections.Generic.List<string>();
             public void MarkDone(string id) => Done.Add(id);
+            public bool IsDone(string id) => Done.Contains(id);
         }
 
         sealed class KeepsItself : MonoBehaviour, IPersistentRestorable
@@ -232,6 +233,111 @@ namespace Devlander.RelicEngine.Tests
         public void RoomGridRejectsNull()
         {
             Assert.Throws<System.ArgumentNullException>(() => RoomGrid.Current = null);
+        }
+
+        sealed class MockPitWalker : MonoBehaviour, IPitWalker
+        {
+            public bool CanFall { get; set; } = true;
+            public bool CanFallIntoPit => CanFall;
+            public Vector3 RespawnPosition => new Vector3(1f, 0f, 1f);
+            public int Falls { get; private set; }
+            public Vector3 LastRespawn { get; private set; }
+
+            public void FallIntoPit(Vector3 respawnPosition)
+            {
+                Falls++;
+                LastRespawn = respawnPosition;
+            }
+        }
+
+        [Test]
+        public void PitLogicChecksFallAndRespawns()
+        {
+            var go = new GameObject("walker");
+            try
+            {
+                var walker = go.AddComponent<MockPitWalker>();
+                Assert.IsFalse(PitLogic.CheckFall(walker, isOverPit: false), "not over pit: no fall");
+                Assert.AreEqual(0, walker.Falls);
+
+                walker.CanFall = false;
+                Assert.IsFalse(PitLogic.CheckFall(walker, isOverPit: true), "airborne or invulnerable: no fall");
+                Assert.AreEqual(0, walker.Falls);
+
+                walker.CanFall = true;
+                Assert.IsTrue(PitLogic.CheckFall(walker, isOverPit: true), "vulnerable walker over pit falls");
+                Assert.AreEqual(1, walker.Falls);
+                Assert.AreEqual(new Vector3(1f, 0f, 1f), walker.LastRespawn);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void WaterLogicEvaluatesSwimmingConditions()
+        {
+            Assert.IsFalse(WaterLogic.EvaluateSwimming(canSwim: false, isAirborne: false, isPulling: false, isWaterTile: true));
+            Assert.IsFalse(WaterLogic.EvaluateSwimming(canSwim: true, isAirborne: true, isPulling: false, isWaterTile: true));
+            Assert.IsFalse(WaterLogic.EvaluateSwimming(canSwim: true, isAirborne: false, isPulling: true, isWaterTile: true));
+            Assert.IsFalse(WaterLogic.EvaluateSwimming(canSwim: true, isAirborne: false, isPulling: false, isWaterTile: false));
+            Assert.IsTrue(WaterLogic.EvaluateSwimming(canSwim: true, isAirborne: false, isPulling: false, isWaterTile: true));
+        }
+
+        sealed class MockActor : MonoBehaviour, IActor { }
+
+        sealed class TestDigSpot : DigSpotBase
+        {
+            public bool HasSpade { get; set; } = true;
+            public int DugEvents { get; private set; }
+            public int RestoreEvents { get; private set; }
+
+            public override bool CanDig(IActor actor) => HasSpade;
+            protected override void OnDug(IActor actor) => DugEvents++;
+            protected override void OnRestoreDug() => RestoreEvents++;
+        }
+
+        [Test]
+        public void DigSpotDigsOnceAndSurvivesSave()
+        {
+            var host = new Host();
+            Persistent.Host = host;
+            var go = new GameObject("spot");
+            var actorGo = new GameObject("actor");
+            try
+            {
+                Persistent.Add(go, "w/r/dig/1,1");
+                var spot = go.AddComponent<TestDigSpot>();
+                var actor = actorGo.AddComponent<MockActor>();
+
+                spot.HasSpade = false;
+                Assert.IsFalse(spot.TryDig(actor), "cannot dig without spade");
+                Assert.IsFalse(spot.Dug);
+
+                spot.HasSpade = true;
+                Assert.IsTrue(spot.TryDig(actor), "digs with tool");
+                Assert.IsTrue(spot.Dug);
+                Assert.AreEqual(1, spot.DugEvents);
+                Assert.Contains("w/r/dig/1,1", host.Done);
+
+                Assert.IsFalse(spot.TryDig(actor), "dug spot cannot be dug again");
+                Assert.AreEqual(1, spot.DugEvents);
+
+                // Simulate restore on a fresh spot
+                var restoredGo = new GameObject("restored");
+                var restoredSpot = restoredGo.AddComponent<TestDigSpot>();
+                Assert.IsTrue(restoredSpot.RestoreDone());
+                Assert.IsTrue(restoredSpot.Dug);
+                Assert.AreEqual(1, restoredSpot.RestoreEvents);
+                UnityEngine.Object.DestroyImmediate(restoredGo);
+            }
+            finally
+            {
+                Persistent.Host = null;
+                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(actorGo);
+            }
         }
     }
 }
