@@ -23,4 +23,4 @@ First extraction from a shipping game. Private; the API may still change before 
 - `CameraRig` / `CameraRigSettings`: room-to-room camera slide with configurable pitch, FOV and distance.
 - `SoundHub`: sound hooks with play counts, bank lookup and placeholder fallback.
 - `AnimDriver`: name-based Animator driver.
-- Editor inspectors for room and world assets; EditMode tests for conditions, rooms, flood fill, dialogue, saves.
+- Editor inspectors for room (`RoomDefBaseEditor`) and world (`WorldDefBaseEditor`) assets with interactive world-grid visualization, `WorldValidationUtility` (`DoorwayMismatch`, `WorldValidationReport`, `LogLinkedWorlds`), and `Tools/Relic Engine/Validate Selected World`; EditMode tests for conditions, rooms, flood fill, dialogue, saves, and hazards.

@@ -31,16 +31,4 @@ namespace Devlander.RelicEngine.Editor
             }
         }
     }
-
-    [CustomEditor(typeof(WorldDefBase), true)]
-    public class WorldDefBaseEditor : UnityEditor.Editor
-    {
-        public override void OnInspectorGUI()
-        {
-            DrawDefaultInspector();
-            var errors = ((WorldDefBase)target).Validate();
-            EditorGUILayout.HelpBox(errors.Count == 0 ? "World is valid." : string.Join("\n", errors),
-                errors.Count == 0 ? MessageType.Info : MessageType.Error);
-        }
-    }
 }
