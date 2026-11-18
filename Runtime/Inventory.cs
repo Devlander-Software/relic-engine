@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
@@ -12,13 +14,143 @@ namespace Devlander.RelicEngine
         int MaxCount(int id);
     }
 
-    // Item counts, story flags and per-world ("dungeon") counters. A count above one is a tier (gloves:2) or a stack (key:3).
+    // Flags describing notable uncollected / undefeated features in a dungeon room (revealed by a compass).
+    [Flags]
+    public enum DungeonRoomMarkers
+    {
+        None = 0,
+        UncollectedChest = 1 << 0,
+        UncollectedKey = 1 << 1,
+        Boss = 1 << 2,
+        Start = 1 << 3,
+    }
+
+    // Per-cell view of a WorldDefBase for mini-maps and dungeon map overlays.
+    public struct DungeonCellState
+    {
+        public int X;
+        public int Y;
+        public RoomDefBase Room;
+        public bool Visited;
+        public bool Current;
+        public bool Revealed;
+        public bool ShowMarkers;
+        public DungeonRoomMarkers Markers;
+        public bool HasDoorWest;
+        public bool HasDoorEast;
+        public bool HasDoorNorth;
+        public bool HasDoorSouth;
+
+        public bool Exists => Room != null;
+        public bool HasChest => ShowMarkers && (Markers & DungeonRoomMarkers.UncollectedChest) != 0;
+        public bool HasKey => ShowMarkers && (Markers & DungeonRoomMarkers.UncollectedKey) != 0;
+        public bool HasBoss => ShowMarkers && (Markers & DungeonRoomMarkers.Boss) != 0;
+        public bool IsStart => (Markers & DungeonRoomMarkers.Start) != 0;
+    }
+
+    // Builds a world's map grid from visited rooms, dungeon map/compass items, and a game-supplied marker probe.
+    public static class DungeonMapState
+    {
+        public static DungeonCellState[,] BuildGrid(
+            WorldDefBase world,
+            Inventory inventory,
+            Vector2Int currentGridCell,
+            string mapItemKey,
+            string compassItemKey,
+            Func<WorldDefBase, RoomDefBase, int, int, DungeonRoomMarkers> probeMarkers = null)
+        {
+            if (world == null || world.width <= 0 || world.height <= 0)
+            {
+                return null;
+            }
+
+            var grid = new DungeonCellState[world.width, world.height];
+            bool hasMap = inventory != null && inventory.HasDungeonItem(world.name, mapItemKey);
+            bool hasCompass = inventory != null && inventory.HasDungeonItem(world.name, compassItemKey);
+
+            for (int x = 0; x < world.width; x++)
+            {
+                for (int y = 0; y < world.height; y++)
+                {
+                    var room = world.GetRoom(x, y);
+                    if (room == null)
+                    {
+                        continue;
+                    }
+
+                    bool visited = inventory != null && inventory.IsRoomVisited(world.name, x, y);
+                    var markers = probeMarkers != null ? probeMarkers(world, room, x, y) : DungeonRoomMarkers.None;
+                    if (x == world.start.x && y == world.start.y)
+                    {
+                        markers |= DungeonRoomMarkers.Start;
+                    }
+
+                    grid[x, y] = new DungeonCellState
+                    {
+                        X = x,
+                        Y = y,
+                        Room = room,
+                        Visited = visited,
+                        Current = x == currentGridCell.x && y == currentGridCell.y,
+                        Revealed = visited || hasMap,
+                        ShowMarkers = hasCompass,
+                        Markers = markers,
+                        HasDoorWest = room.HasDoor(RoomDefBase.Side.West),
+                        HasDoorEast = room.HasDoor(RoomDefBase.Side.East),
+                        HasDoorNorth = room.HasDoor(RoomDefBase.Side.North),
+                        HasDoorSouth = room.HasDoor(RoomDefBase.Side.South),
+                    };
+                }
+            }
+
+            return grid;
+        }
+
+        // Summarizes room discovery and remaining compass markers across a built grid.
+        public static void Summarize(
+            DungeonCellState[,] grid,
+            out int totalRooms,
+            out int visitedRooms,
+            out int chestRooms,
+            out int keyRooms,
+            out bool bossAlive)
+        {
+            totalRooms = 0;
+            visitedRooms = 0;
+            chestRooms = 0;
+            keyRooms = 0;
+            bossAlive = false;
+            if (grid == null)
+            {
+                return;
+            }
+
+            int w = grid.GetLength(0);
+            int h = grid.GetLength(1);
+            for (int x = 0; x < w; x++)
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    var cell = grid[x, y];
+                    if (!cell.Exists) continue;
+                    totalRooms++;
+                    if (cell.Visited) visitedRooms++;
+                    if (cell.HasChest) chestRooms++;
+                    if (cell.HasKey) keyRooms++;
+                    if (cell.HasBoss) bossAlive = true;
+                }
+            }
+        }
+    }
+
+    // Item counts, story flags, visited rooms and per-world ("dungeon") counters. A count above one is a tier (gloves:2) or a stack (key:3).
     public class Inventory
     {
         public const int NoItem = 0;
 
         readonly Dictionary<int, int> counts = new Dictionary<int, int>();
         readonly Dictionary<string, int> dungeon = new Dictionary<string, int>();
+        readonly HashSet<string> visited = new HashSet<string>();
 
         public IItemCatalog Catalog { get; }
 
@@ -52,8 +184,11 @@ namespace Devlander.RelicEngine
 
         public IEnumerable<KeyValuePair<int, int>> All => counts;
 
-        // Dungeon items (keys, maps...), per world: "<world>|<item name>" -> count. Item names are strings so saves stay readable.
+        // Dungeon items (keys, maps, compasses...), per world: "<world>|<item name>" -> count. Item names are strings so saves stay readable.
         public int InDungeon(string world, string item) => dungeon.TryGetValue(world + "|" + item, out var n) ? n : 0;
+
+        public bool HasDungeonItem(string world, string item) =>
+            !string.IsNullOrEmpty(world) && !string.IsNullOrEmpty(item) && InDungeon(world, item) > 0;
 
         public void AddInDungeon(string world, string item, int count = 1)
         {
@@ -75,11 +210,42 @@ namespace Devlander.RelicEngine
             dungeon[key] = count;
         }
 
+        static string VisitKey(string world, int x, int y) => $"{world}|{x},{y}";
+
+        // Records a visited room coordinate in the given world; returns true if it had not been visited before.
+        public bool VisitRoom(string world, int x, int y) =>
+            !string.IsNullOrEmpty(world) && visited.Add(VisitKey(world, x, y));
+
+        public bool IsRoomVisited(string world, int x, int y) =>
+            !string.IsNullOrEmpty(world) && visited.Contains(VisitKey(world, x, y));
+
+        public int VisitedCount(string world)
+        {
+            if (string.IsNullOrEmpty(world)) return 0;
+            string prefix = world + "|";
+            int n = 0;
+            foreach (var entry in visited)
+            {
+                if (entry.StartsWith(prefix, StringComparison.Ordinal)) n++;
+            }
+
+            return n;
+        }
+
+        public IEnumerable<string> VisitedEntries => visited;
+
+        // From a save: "<world>|<x>,<y>".
+        public void AddVisitedEntry(string key)
+        {
+            if (!string.IsNullOrEmpty(key)) visited.Add(key);
+        }
+
         public void Clear()
         {
             counts.Clear();
             Flags.Clear();
             dungeon.Clear();
+            visited.Clear();
         }
 
         public Inventory Clone()
@@ -88,6 +254,7 @@ namespace Devlander.RelicEngine
             foreach (var pair in counts) copy.counts[pair.Key] = pair.Value;
             copy.Flags.UnionWith(Flags);
             foreach (var pair in dungeon) copy.dungeon[pair.Key] = pair.Value;
+            copy.visited.UnionWith(visited);
             return copy;
         }
     }

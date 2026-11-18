@@ -10,7 +10,7 @@ First extraction from a shipping game. Private; the API may still change before 
 
 ### Added
 - `ConditionEvaluator` / `ConditionVocabulary`: boolean item-gating expressions (`sword | (seeds & boots)`, `gloves:2`, `!flippers`, `f.flag`, verbs).
-- `Inventory` with a game-supplied `IItemCatalog`: integer item ids, caps, story flags, per-world counters.
+- `Inventory` with a game-supplied `IItemCatalog`: integer item ids, caps, story flags, per-world counters, visited-room tracking (`VisitRoom`, `IsRoomVisited`, `VisitedCount`, `VisitedEntries`), `HasDungeonItem`, and `DungeonMapState` / `DungeonCellState` / `DungeonRoomMarkers` for map and compass grid overlays.
 - `RoomGrid`, `TileSet`, `RoomDefBase`, `WorldDefBase`: character-grid rooms, doorway rules, world validation.
 - `RoomFlood` and `IFloodRules`: reachability flood fill across rooms, doors, stairs and extra moves.
 - `Door` with `IDoorHost`: locked, boss and shutter doors; the game supplies keys, sounds and models.
