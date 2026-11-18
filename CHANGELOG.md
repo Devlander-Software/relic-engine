@@ -9,6 +9,7 @@ All notable changes to this package are documented here. The format follows
 First extraction from a shipping game. Private; the API may still change before 1.0.
 
 ### Added
+- `PauseSubscreen`: open/close pause state with wrapping inventory and map pages. The game freezes time and draws the screen.
 - `ConditionEvaluator` / `ConditionVocabulary`: boolean item-gating expressions (`sword | (seeds & boots)`, `gloves:2`, `!flippers`, `f.flag`, verbs).
 - `Inventory` with a game-supplied `IItemCatalog`: integer item ids, caps, story flags, per-world counters, visited-room tracking (`VisitRoom`, `IsRoomVisited`, `VisitedCount`, `VisitedEntries`), `HasDungeonItem`, and `DungeonMapState` / `DungeonCellState` / `DungeonRoomMarkers` for map and compass grid overlays.
 - `RoomGrid`, `TileSet`, `RoomDefBase`, `WorldDefBase`: character-grid rooms, doorway rules, world validation.
