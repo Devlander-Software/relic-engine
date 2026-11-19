@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Devlander.RelicEngine
+{
+    // Implemented by world objects (statues, gates, shrines) that react when an instrument or melody is played nearby.
+    public interface ISongTrigger
+    {
+        // Returns true if this object reacted to the song (melodyId 0 = basic instrument tune).
+        bool OnSongPlayed(IActor actor, int melodyId);
+    }
+
+    // Finds nearby ISongTrigger components and dispatches a played song once per trigger.
+    public static class SongTriggerUtility
+    {
+        public static bool TriggerNearby(Vector3 origin, float radius, int layerMask, IActor actor, int melodyId = 0)
+        {
+            var seen = new HashSet<ISongTrigger>();
+            bool triggered = false;
+            foreach (var hit in Physics.OverlapSphere(origin, radius, layerMask))
+            {
+                if (hit == null) continue;
+                var trigger = hit.GetComponentInParent<ISongTrigger>();
+                if (trigger == null || !seen.Add(trigger)) continue;
+                triggered |= trigger.OnSongPlayed(actor, melodyId);
+            }
+
+            return triggered;
+        }
+    }
+
+    // A named warp destination inside a world grid (such as a watcher or warp stone).
+    public readonly struct WarpPoint : IEquatable<WarpPoint>
+    {
+        public readonly string Id;
+        public readonly string DisplayName;
+        public readonly string WorldName;
+        public readonly Vector2Int GridCell;
+        public readonly Vector2Int TileCell;
+        public readonly Vector3 LandingOffset;
+
+        public WarpPoint(string id, string displayName, string worldName, Vector2Int gridCell, Vector2Int tileCell, Vector3 landingOffset)
+        {
+            Id = id;
+            DisplayName = displayName;
+            WorldName = worldName;
+            GridCell = gridCell;
+            TileCell = tileCell;
+            LandingOffset = landingOffset;
+        }
+
+        public static string MakeId(string worldName, string roomName, int col, int row) =>
+            $"{worldName}/{roomName}/{col},{row}";
+
+        public bool Equals(WarpPoint other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
+        public override bool Equals(object obj) => obj is WarpPoint other && Equals(other);
+        public override int GetHashCode() => Id != null ? StringComparer.Ordinal.GetHashCode(Id) : 0;
+    }
+
+    // Tracks all warp points in a set of worlds, which ones the player has discovered, and cycles between them.
+    public class WarpRegistry
+    {
+        readonly List<WarpPoint> points = new List<WarpPoint>();
+        readonly Dictionary<string, int> indexById = new Dictionary<string, int>(StringComparer.Ordinal);
+        readonly HashSet<string> discovered = new HashSet<string>(StringComparer.Ordinal);
+
+        public IReadOnlyList<WarpPoint> All => points;
+        public int Count => points.Count;
+        public IEnumerable<string> DiscoveredIds => discovered;
+
+        public int DiscoveredCount
+        {
+            get
+            {
+                int count = 0;
+                for (int i = 0; i < points.Count; i++)
+                {
+                    if (discovered.Contains(points[i].Id)) count++;
+                }
+
+                return count;
+            }
+        }
+
+        public void Clear()
+        {
+            points.Clear();
+            indexById.Clear();
+            discovered.Clear();
+        }
+
+        public void ClearDiscovered() => discovered.Clear();
+
+        public void Register(WarpPoint point)
+        {
+            if (string.IsNullOrEmpty(point.Id))
+            {
+                throw new ArgumentException("WarpPoint.Id cannot be null or empty.", nameof(point));
+            }
+
+            if (indexById.TryGetValue(point.Id, out int existing))
+            {
+                points[existing] = point;
+                return;
+            }
+
+            indexById[point.Id] = points.Count;
+            points.Add(point);
+        }
+
+        // Scans rooms across linked worlds for tiles matching warpTile and registers each as a WarpPoint.
+        public int RegisterFromWorlds(
+            IEnumerable<WorldDefBase> worlds,
+            char warpTile,
+            Func<RoomDefBase, int, int, Vector3> landingOffsetSelector)
+        {
+            if (worlds == null) return 0;
+            var grid = RoomGrid.Current;
+            int added = 0;
+            foreach (var world in worlds)
+            {
+                if (world == null) continue;
+                for (int x = 0; x < world.width; x++)
+                {
+                    for (int y = 0; y < world.height; y++)
+                    {
+                        var room = world.GetRoom(x, y);
+                        if (room == null) continue;
+                        for (int c = 0; c < grid.Cols; c++)
+                        {
+                            for (int r = 0; r < grid.Rows; r++)
+                            {
+                                if (room.At(c, r) != warpTile) continue;
+                                string id = WarpPoint.MakeId(world.name, room.name, c, r);
+                                Vector3 landing = landingOffsetSelector != null ? landingOffsetSelector(room, c, r) : Vector3.zero;
+                                Register(new WarpPoint(id, room.name, world.name, new Vector2Int(x, y), new Vector2Int(c, r), landing));
+                                added++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return added;
+        }
+
+        public bool Discover(string id) => !string.IsNullOrEmpty(id) && discovered.Add(id);
+
+        public int DiscoverInRoom(string worldName, int gridX, int gridY)
+        {
+            if (string.IsNullOrEmpty(worldName)) return 0;
+            int newly = 0;
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                if (p.WorldName == worldName && p.GridCell.x == gridX && p.GridCell.y == gridY && discovered.Add(p.Id))
+                {
+                    newly++;
+                }
+            }
+
+            return newly;
+        }
+
+        public bool IsDiscovered(string id) => !string.IsNullOrEmpty(id) && discovered.Contains(id);
+
+        public bool TryGet(string id, out WarpPoint point)
+        {
+            if (!string.IsNullOrEmpty(id) && indexById.TryGetValue(id, out int idx))
+            {
+                point = points[idx];
+                return true;
+            }
+
+            point = default;
+            return false;
+        }
+
+        public bool TryGetInRoom(string worldName, int gridX, int gridY, out WarpPoint point)
+        {
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p = points[i];
+                if (p.WorldName == worldName && p.GridCell.x == gridX && p.GridCell.y == gridY)
+                {
+                    point = p;
+                    return true;
+                }
+            }
+
+            point = default;
+            return false;
+        }
+
+        public List<WarpPoint> GetDiscovered()
+        {
+            var result = new List<WarpPoint>();
+            for (int i = 0; i < points.Count; i++)
+            {
+                if (discovered.Contains(points[i].Id)) result.Add(points[i]);
+            }
+
+            return result;
+        }
+
+        // Cycles to the next discovered warp point after the current room, or returns the first discovered point if outside a warp room.
+        public bool TryGetNextDiscovered(string currentWorldName, Vector2Int currentGridCell, out WarpPoint next)
+        {
+            var list = GetDiscovered();
+            if (list.Count == 0)
+            {
+                next = default;
+                return false;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].WorldName == currentWorldName && list[i].GridCell == currentGridCell)
+                {
+                    next = list[(i + 1) % list.Count];
+                    return true;
+                }
+            }
+
+            next = list[0];
+            return true;
+        }
+
+        public void RestoreDiscovered(IEnumerable<string> ids)
+        {
+            discovered.Clear();
+            if (ids == null) return;
+            foreach (var id in ids)
+            {
+                if (!string.IsNullOrEmpty(id)) discovered.Add(id);
+            }
+        }
+    }
+}
