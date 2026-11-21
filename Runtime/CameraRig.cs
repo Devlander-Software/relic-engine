@@ -9,6 +9,7 @@ namespace Devlander.RelicEngine
     public class CameraRigSettings
     {
         public float Pitch = 52f;
+        public float SideViewPitch = 90f;
         public float Fov = 24f;
         public float Distance = 30f;
         public float SlideTime = 0.35f;
@@ -27,8 +28,10 @@ namespace Devlander.RelicEngine
         public float SlideTime => Settings.SlideTime;
         public float Pitch => Settings.Pitch;
         public float Distance => Settings.Distance;
+        public bool SideView { get; private set; }
 
         Vector3 from, to;
+        Quaternion fromRot = Quaternion.identity, toRot = Quaternion.identity;
         float t = 1f;
 
         public static CameraRig Create(Camera cam, CameraRigSettings settings = null)
@@ -43,20 +46,25 @@ namespace Devlander.RelicEngine
             cam.transform.rotation = Quaternion.Euler(settings.Pitch, 0f, 0f);
             var rig = cam.gameObject.AddComponent<CameraRig>();
             rig.Settings = settings;
+            rig.fromRot = rig.toRot = cam.transform.rotation;
             return rig;
         }
 
-        public void Snap(Vector3 focus)
+        public void Snap(Vector3 focus, bool sideView = false)
         {
-            to = PoseFor(focus);
+            SideView = sideView;
+            (to, toRot) = PoseFor(focus, sideView);
+            fromRot = toRot;
             t = 1f;
-            transform.position = to;
+            transform.SetPositionAndRotation(to, toRot);
         }
 
-        public void SlideTo(Vector3 focus)
+        public void SlideTo(Vector3 focus, bool sideView = false)
         {
+            SideView = sideView;
             from = transform.position;
-            to = PoseFor(focus);
+            fromRot = transform.rotation;
+            (to, toRot) = PoseFor(focus, sideView);
             t = 0f;
         }
 
@@ -68,9 +76,16 @@ namespace Devlander.RelicEngine
             }
 
             t = Mathf.Min(1f, t + Time.deltaTime / Settings.SlideTime);
-            transform.position = Vector3.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t));
+            float eased = Mathf.SmoothStep(0f, 1f, t);
+            transform.SetPositionAndRotation(
+                Vector3.Lerp(from, to, eased),
+                Quaternion.Slerp(fromRot, toRot, eased));
         }
 
-        Vector3 PoseFor(Vector3 focus) => focus + Quaternion.Euler(Settings.Pitch, 0f, 0f) * new Vector3(0f, 0f, -Settings.Distance);
+        (Vector3 pos, Quaternion rot) PoseFor(Vector3 focus, bool sideView)
+        {
+            Quaternion rot = Quaternion.Euler(sideView ? Settings.SideViewPitch : Settings.Pitch, 0f, 0f);
+            return (focus + rot * new Vector3(0f, 0f, -Settings.Distance), rot);
+        }
     }
 }

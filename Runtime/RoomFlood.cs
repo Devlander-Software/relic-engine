@@ -86,6 +86,12 @@ namespace Devlander.RelicEngine
                     if (reached.Add(landing)) queue.Enqueue(landing);
                 }
 
+                if (here.sideView)
+                {
+                    FloodSideView(n, here, grid, valid, locks, items, rules, reached, queue);
+                    continue;
+                }
+
                 foreach (var step in Steps)
                 {
                     int nx = n.X, ny = n.Y, nc = n.C + step.x, nr = n.R + step.y;
@@ -140,6 +146,105 @@ namespace Devlander.RelicEngine
         }
 
         public static bool InRoom(int c, int r) => c >= 0 && r >= 0 && c < RoomGrid.Current.Cols && r < RoomGrid.Current.Rows;
+
+        // Side-view traversal: gravity pulls in -Z (row - 1), ladders (=) allow vertical climbing, and a hop
+        // (PitSpan > 0) reaches 1 tile upward/diagonally or across a 1-tile (or 2-tile with span >= 2) horizontal gap.
+        static void FloodSideView(
+            TileNode n,
+            RoomDefBase here,
+            RoomGrid grid,
+            HashSet<RoomDefBase> valid,
+            Dictionary<WorldDefBase, int> locks,
+            Inventory items,
+            IFloodRules rules,
+            HashSet<TileNode> reached,
+            Queue<TileNode> queue)
+        {
+            bool IsPassable(char tile, WorldDefBase w, RoomDefBase r)
+            {
+                if (RoomDefBase.IsDoor(tile)) return rules.CanPassDoor(tile, w, r, items, locks[w]);
+                if (rules.IsPit(tile)) return false;
+                return rules.Conditions.Evaluate(r.TileSet.PassCondition(tile) ?? "false", items);
+            }
+
+            bool IsSupported(int c, int r)
+            {
+                if (here.At(c, r) == RoomDefBase.Ladder) return true;
+                if (r <= 0) return false;
+                char below = here.At(c, r - 1);
+                if (below == RoomDefBase.Ladder) return true;
+                if (rules.IsPit(below)) return false;
+                return !IsPassable(below, n.World, here);
+            }
+
+            void TryStep(int dc, int dr)
+            {
+                int nx = n.X, ny = n.Y, nc = n.C + dc, nr = n.R + dr;
+                if (nc < 0) { nx--; nc = grid.Cols - 1; }
+                else if (nc >= grid.Cols) { nx++; nc = 0; }
+                else if (nr < 0) { ny--; nr = grid.Rows - 1; }
+                else if (nr >= grid.Rows) { ny++; nr = 0; }
+
+                var room = n.World.GetRoom(nx, ny);
+                if (room == null || !valid.Contains(room)) return;
+                if (!IsPassable(room.At(nc, nr), n.World, room)) return;
+
+                var next = new TileNode(n.World, nx, ny, nc, nr);
+                if (reached.Add(next)) queue.Enqueue(next);
+            }
+
+            // Gravity pulls downward (-Z).
+            TryStep(0, -1);
+
+            // Ladders (=) climb upward (+Z), including stepping straight out a North doorway above a ladder.
+            char standing = here.At(n.C, n.R);
+            if (standing == RoomDefBase.Ladder || (n.R == grid.Rows - 1 && n.R > 0 && here.At(n.C, n.R - 1) == RoomDefBase.Ladder))
+            {
+                TryStep(0, 1);
+            }
+
+            if (!IsSupported(n.C, n.R))
+            {
+                return;
+            }
+
+            TryStep(-1, 0);
+            TryStep(1, 0);
+
+            int span = rules.PitSpan(items);
+            if (span <= 0)
+            {
+                return;
+            }
+
+            TryStep(0, 1);
+            for (int dx = -1; dx <= 1; dx += 2)
+            {
+                int hc = n.C + dx, hr = n.R + 1;
+                if (InRoom(hc, hr) && IsPassable(here.At(hc, hr), n.World, here)
+                    && ((InRoom(n.C, hr) && IsPassable(here.At(n.C, hr), n.World, here))
+                        || (InRoom(hc, n.R) && IsPassable(here.At(hc, n.R), n.World, here))))
+                {
+                    var hopUp = new TileNode(n.World, n.X, n.Y, hc, hr);
+                    if (reached.Add(hopUp)) queue.Enqueue(hopUp);
+                }
+
+                int g1 = n.C + dx, g2 = n.C + dx * 2;
+                if (InRoom(g1, n.R) && IsPassable(here.At(g1, n.R), n.World, here)
+                    && InRoom(g2, n.R) && IsPassable(here.At(g2, n.R), n.World, here))
+                {
+                    var gap = new TileNode(n.World, n.X, n.Y, g2, n.R);
+                    if (reached.Add(gap)) queue.Enqueue(gap);
+
+                    int g3 = n.C + dx * 3;
+                    if (span >= 2 && InRoom(g3, n.R) && IsPassable(here.At(g3, n.R), n.World, here))
+                    {
+                        var longGap = new TileNode(n.World, n.X, n.Y, g3, n.R);
+                        if (reached.Add(longGap)) queue.Enqueue(longGap);
+                    }
+                }
+            }
+        }
 
         public static void ForEachTile(WorldDefBase world, Action<TileNode, char> visit)
         {

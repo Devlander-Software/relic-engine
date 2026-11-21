@@ -15,15 +15,19 @@ namespace Devlander.RelicEngine
         public const char LockedDoor = 'L';
         public const char BossDoor = 'B';
         public const char Shutter = 'S';
+        public const char Ladder = '=';
 
         public enum Side { West, East, North, South }
 
         [Tooltip("North row first, one character per tile. . floor  # wall  P player start  L locked door  B boss door  " +
-                 "S shutter (doorways only). Games add their own characters.")]
+                 "S shutter (doorways only)  = ladder (side-view). Games add their own characters.")]
         public string[] rows = new string[RoomGrid.Current.Rows];
 
         [Tooltip("Where this room's stairs (a game-defined tile) lead: that world's start room.")]
         public WorldDefBase stairsTo;
+
+        [Tooltip("Side-view 2D passage: gravity pulls south (-Z), ladders (=) climb north/south, and camera views straight down.")]
+        public bool sideView;
 
         // The characters this game's rooms may use.
         protected abstract TileSet Tiles { get; }

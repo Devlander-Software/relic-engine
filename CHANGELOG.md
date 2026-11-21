@@ -9,6 +9,7 @@ All notable changes to this package are documented here. The format follows
 First extraction from a shipping game. Private; the API may still change before 1.0.
 
 ### Added
+- `RoomDefBase.sideView`, `RoomDefBase.Ladder` (`'='`), `CameraRig` side-view pitch switching (`SideViewPitch = 90f`, `Snap`/`SlideTo(..., bool sideView)` with rotation easing), and `RoomFlood` side-view reachability (`FloodSideView` modeling `-Z` gravity, `=` ladders, and Spring Boots hopping).
 - `WarpSong` (`Runtime/WarpSong.cs`): `ISongTrigger`, `SongTriggerUtility.TriggerNearby`, `WarpPoint`, and `WarpRegistry` (`RegisterFromWorlds`, `Discover`, `DiscoverInRoom`, `TryGetNextDiscovered`, `RestoreDiscovered`) for instrument triggers and warp-point discovery/cycling across worlds, plus EditMode tests (`WarpSongTests`).
 - `PauseSubscreen`: open/close pause state with wrapping inventory and map pages. The game freezes time and draws the screen.
 - `ConditionEvaluator` / `ConditionVocabulary`: boolean item-gating expressions (`sword | (seeds & boots)`, `gloves:2`, `!flippers`, `f.flag`, verbs).
