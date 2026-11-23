@@ -4,17 +4,78 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // Sound hooks: gameplay code calls Play(id) at each event. A clip comes from the game's resolver (a sound bank)
-    // when it has one for the id; otherwise from the placeholder generator, so every hook is audible before real sounds
-    // exist. Plays are counted, which tests use to check the hooks fire. Ids are plain ints (the game's enum).
+    // Sound & area-music hub: gameplay code calls Play(id) for SFX and PlayMusic(trackId) for looping area music.
+    // Clips come from the game's resolver (a sound bank) when present, otherwise from procedural Chirp / AmbientLoop
+    // fallbacks so every hook is audible before real assets exist. Plays are counted so tests can assert hooks fire.
     public static class SoundHub
     {
+        public const int NoMusic = -1;
+
         static readonly Dictionary<int, int> counts = new Dictionary<int, int>();
+        static readonly Dictionary<int, int> musicCounts = new Dictionary<int, int>();
         static AudioSource source;
+        static AudioSource musicSource;
+
+        static float masterVolume = 1f;
+        static float sfxVolume = 1f;
+        static float musicVolume = 1f;
+        static float musicDuck = 1f;
+        static float musicClipVolume = 1f;
+        static float fadeDuration;
+        static float fadeElapsed;
+        static bool fadingOut;
+        static bool muted;
+
+        public static int CurrentMusicId { get; private set; } = NoMusic;
+
+        public static float MasterVolume
+        {
+            get => masterVolume;
+            set { masterVolume = Mathf.Clamp01(value); SyncMusicVolume(); }
+        }
+
+        public static float SfxVolume
+        {
+            get => sfxVolume;
+            set => sfxVolume = Mathf.Clamp01(value);
+        }
+
+        public static float MusicVolume
+        {
+            get => musicVolume;
+            set { musicVolume = Mathf.Clamp01(value); SyncMusicVolume(); }
+        }
+
+        public static float MusicDuck
+        {
+            get => musicDuck;
+            set { musicDuck = Mathf.Clamp01(value); SyncMusicVolume(); }
+        }
+
+        public static bool Muted
+        {
+            get => muted;
+            set { muted = value; SyncMusicVolume(); }
+        }
+
+        public static float EffectiveSfxVolume => muted ? 0f : masterVolume * sfxVolume;
+        public static float EffectiveMusicVolume => muted ? 0f : masterVolume * musicVolume * musicDuck;
+
+        public static void ResetAudioSettings()
+        {
+            masterVolume = 1f;
+            sfxVolume = 1f;
+            musicVolume = 1f;
+            musicDuck = 1f;
+            muted = false;
+            SyncMusicVolume();
+        }
 
         public static int Count(int id) => counts.TryGetValue(id, out var n) ? n : 0;
+        public static int MusicCount(int trackId) => musicCounts.TryGetValue(trackId, out var n) ? n : 0;
 
         public static void ResetCounts() => counts.Clear();
+        public static void ResetMusicCounts() => musicCounts.Clear();
 
         // host: the object that carries the AudioSource (null plays nothing, e.g. headless before the game exists).
         // bankClip: the real sound for the id, or null. placeholder: makes a stand-in clip for the id.
@@ -29,6 +90,9 @@ namespace Devlander.RelicEngine
                 source.spatialBlend = 0f;
             }
 
+            float effective = EffectiveSfxVolume;
+            if (effective <= 0f) return;
+
             var clip = bankClip?.Invoke();
             if (clip == null)
             {
@@ -37,8 +101,111 @@ namespace Devlander.RelicEngine
 
             if (clip != null)
             {
-                source.PlayOneShot(clip, volume * 0.5f);
+                source.PlayOneShot(clip, Mathf.Clamp01(volume) * 0.5f * effective);
             }
+        }
+
+        // Starts or updates a looping area music track. Calling again with the active trackId preserves playback
+        // without restarting or incrementing MusicCount (unless the AudioSource was destroyed by a scene reload).
+        public static void PlayMusic(
+            int trackId,
+            GameObject host,
+            Func<AudioClip> bankClip,
+            Func<AudioClip> fallbackLoop,
+            float volume = 1f,
+            float fadeSeconds = 0.4f)
+        {
+            bool sameTrack = trackId == CurrentMusicId;
+            musicClipVolume = Mathf.Clamp01(volume);
+
+            if (sameTrack && (host == null || musicSource != null))
+            {
+                fadingOut = false;
+                SyncMusicVolume();
+                return;
+            }
+
+            if (!sameTrack)
+            {
+                CurrentMusicId = trackId;
+                musicCounts[trackId] = MusicCount(trackId) + 1;
+            }
+
+            if (host == null) return;
+            if (musicSource == null)
+            {
+                musicSource = host.AddComponent<AudioSource>();
+                musicSource.playOnAwake = false;
+                musicSource.loop = true;
+                musicSource.spatialBlend = 0f;
+            }
+
+            var clip = bankClip?.Invoke();
+            if (clip == null)
+            {
+                clip = fallbackLoop?.Invoke();
+            }
+
+            fadingOut = false;
+            fadeDuration = Mathf.Max(0f, fadeSeconds);
+            fadeElapsed = 0f;
+
+            if (clip != null)
+            {
+                musicSource.clip = clip;
+                SyncMusicVolume();
+                musicSource.Play();
+            }
+            else
+            {
+                musicSource.Stop();
+                musicSource.clip = null;
+            }
+        }
+
+        public static void StopMusic(float fadeSeconds = 0f)
+        {
+            CurrentMusicId = NoMusic;
+            if (musicSource == null) return;
+
+            if (fadeSeconds <= 0f)
+            {
+                fadingOut = false;
+                fadeDuration = 0f;
+                fadeElapsed = 0f;
+                musicSource.Stop();
+                musicSource.clip = null;
+                return;
+            }
+
+            fadingOut = true;
+            fadeDuration = fadeSeconds;
+            fadeElapsed = 0f;
+            SyncMusicVolume();
+        }
+
+        public static void StepMusic(float deltaTime)
+        {
+            if (musicSource == null || deltaTime <= 0f) return;
+            if (fadeDuration <= 0f || fadeElapsed >= fadeDuration) return;
+
+            fadeElapsed = Mathf.Min(fadeDuration, fadeElapsed + deltaTime);
+            SyncMusicVolume();
+
+            if (fadingOut && fadeElapsed >= fadeDuration)
+            {
+                fadingOut = false;
+                musicSource.Stop();
+                musicSource.clip = null;
+            }
+        }
+
+        static void SyncMusicVolume()
+        {
+            if (musicSource == null) return;
+            float fade = fadeDuration > 0f ? Mathf.Clamp01(fadeElapsed / fadeDuration) : 1f;
+            if (fadingOut) fade = 1f - fade;
+            musicSource.volume = EffectiveMusicVolume * musicClipVolume * fade;
         }
 
         // A short square/noise chirp sliding from one pitch to another. Placeholder sounds for games without audio yet.
@@ -59,6 +226,42 @@ namespace Devlander.RelicEngine
             }
 
             var clip = AudioClip.Create(name, n, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        // Generates a gentle seamlessly looping arpeggio pad from MIDI note numbers for areas without a bank clip.
+        public static AudioClip AmbientLoop(string name, int seed, int[] midiNotes, float noteSeconds = 0.45f, float brightness = 0.25f, int rate = 22050)
+        {
+            if (midiNotes == null || midiNotes.Length == 0) midiNotes = new[] { 60, 64, 67, 72 };
+            int perNote = Mathf.Max(1, Mathf.RoundToInt(noteSeconds * rate));
+            int total = perNote * midiNotes.Length;
+            var data = new float[total];
+            var rng = new System.Random(seed);
+            float detune = (float)(rng.NextDouble() * 0.002);
+            double phase = 0;
+            double overtonePhase = 0;
+            float mix = Mathf.Clamp01(brightness);
+
+            for (int noteIdx = 0; noteIdx < midiNotes.Length; noteIdx++)
+            {
+                float hz = 440f * Mathf.Pow(2f, (midiNotes[noteIdx] - 69) / 12f) * (1f + detune);
+                for (int j = 0; j < perNote; j++)
+                {
+                    float u = j / (float)perNote;
+                    float attack = Mathf.Min(1f, u * 10f);
+                    float release = Mathf.Min(1f, (1f - u) * 5f);
+                    float env = attack * release;
+
+                    phase += 2.0 * Math.PI * hz / rate;
+                    overtonePhase += 2.0 * Math.PI * (hz * 2f) / rate;
+                    float fundamental = Mathf.Sin((float)phase);
+                    float harmonic = Mathf.Sin((float)overtonePhase) * 0.4f;
+                    data[noteIdx * perNote + j] = Mathf.Lerp(fundamental, fundamental + harmonic, mix) * env * 0.22f;
+                }
+            }
+
+            var clip = AudioClip.Create(name, total, 1, rate, false);
             clip.SetData(data, 0);
             return clip;
         }
