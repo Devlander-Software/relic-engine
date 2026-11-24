@@ -415,6 +415,41 @@ namespace Devlander.RelicEngine
             return false;
         }
 
+        // Captures the next pressed key or gamepad button and rebinds the action (or cancels on cancelKey).
+        // Returns true once a key press has been handled (either rebound or cancelled).
+        public bool TryRebindFromNextKey(
+            string action,
+            out KeyCode captured,
+            out bool cancelled,
+            KeyCode cancelKey = KeyCode.Escape,
+            bool includeGamepad = true,
+            bool includeMouse = false)
+        {
+            cancelled = false;
+            if (string.IsNullOrEmpty(action) || !TryCaptureNextKey(out captured, includeGamepad, includeMouse))
+            {
+                captured = KeyCode.None;
+                return false;
+            }
+
+            if (cancelKey != KeyCode.None && captured == cancelKey)
+            {
+                cancelled = true;
+                return true;
+            }
+
+            if (IsGamepadKey(captured))
+            {
+                RebindGamepad(action, captured);
+            }
+            else
+            {
+                RebindPrimary(action, captured);
+            }
+
+            return true;
+        }
+
         public string ToJson(bool prettyPrint = true)
         {
             var snapshot = new InputBindingSnapshot();

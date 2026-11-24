@@ -8,8 +8,9 @@ namespace Devlander.RelicEngine
     {
         public const int InventoryPage = 0;
         public const int MapPage = 1;
+        public const int SettingsPage = 2;
 
-        public PauseSubscreen(int pageCount = 2)
+        public PauseSubscreen(int pageCount = 3)
         {
             PageCount = pageCount < 1 ? 1 : pageCount;
         }

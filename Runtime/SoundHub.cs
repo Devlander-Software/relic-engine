@@ -58,6 +58,12 @@ namespace Devlander.RelicEngine
             set { muted = value; SyncMusicVolume(); }
         }
 
+        public static bool ToggleMute()
+        {
+            Muted = !Muted;
+            return Muted;
+        }
+
         public static float EffectiveSfxVolume => muted ? 0f : masterVolume * sfxVolume;
         public static float EffectiveMusicVolume => muted ? 0f : masterVolume * musicVolume * musicDuck;
 

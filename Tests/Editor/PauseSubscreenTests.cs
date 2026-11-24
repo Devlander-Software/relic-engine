@@ -30,5 +30,17 @@ namespace Devlander.RelicEngine.Tests
             pause.NextPage();
             Assert.AreEqual(0, pause.Page);
         }
+
+        [Test]
+        public void DefaultPageCount_IncludesSettingsPage()
+        {
+            var pause = new PauseSubscreen();
+            Assert.AreEqual(3, pause.PageCount);
+            pause.Open();
+            pause.SetPage(PauseSubscreen.SettingsPage);
+            Assert.AreEqual(PauseSubscreen.SettingsPage, pause.Page);
+            pause.NextPage();
+            Assert.AreEqual(PauseSubscreen.InventoryPage, pause.Page);
+        }
     }
 }
