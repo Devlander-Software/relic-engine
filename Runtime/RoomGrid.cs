@@ -31,6 +31,17 @@ namespace Devlander.RelicEngine
             TileSize = tileSize;
         }
 
+        // The centre of tile (col, row), relative to the room's centre. col 0 is the west edge, row 0 the south edge.
+        public Vector3 TileCenter(int col, int row) =>
+            new Vector3((col - (Cols - 1) / 2f) * TileSize, 0f, (row - (Rows - 1) / 2f) * TileSize);
+
+        // The tile under a position given relative to the room's centre. False when the position is outside the room.
+        public bool TryGetTile(Vector3 local, out Vector2Int cell)
+        {
+            cell = new Vector2Int(Mathf.FloorToInt(local.x / TileSize + Cols / 2f), Mathf.FloorToInt(local.z / TileSize + Rows / 2f));
+            return cell.x >= 0 && cell.y >= 0 && cell.x < Cols && cell.y < Rows;
+        }
+
         // 16:9 rooms with square tiles: fills a widescreen view exactly. Use tileSize to scale to your camera.
         public static RoomGrid Widescreen(float tileSize = 1f) => new RoomGrid(32, 18, tileSize);
 

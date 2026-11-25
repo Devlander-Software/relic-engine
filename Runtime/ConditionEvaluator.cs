@@ -20,8 +20,8 @@ namespace Devlander.RelicEngine
 
     // Item-gating conditions as small boolean expressions:
     //   sword | (seeds & boots)      gloves:2      !flippers      cut & hop
-    // A name is an item key (IItemCatalog), a verb from the vocabulary (itself a condition), a story flag "f.<name>"
-    // (Inventory.Flags), or true / false. name:N needs N of an item.
+    // A name (letters, digits, '-', '_' and '.') is an item key (IItemCatalog), a verb from the vocabulary (itself a
+    // condition), a story flag "f.<name>" (Inventory.Flags), or true / false. name:N needs N of an item.
     // Precedence: ! binds tightest, then &, then |. Parsed trees are cached per evaluator by string.
     public sealed class ConditionEvaluator
     {
@@ -196,7 +196,7 @@ namespace Devlander.RelicEngine
             {
                 Skip();
                 int start = i;
-                while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '-' || s[i] == '.'))
+                while (i < s.Length && (char.IsLetterOrDigit(s[i]) || s[i] == '-' || s[i] == '_' || s[i] == '.'))
                 {
                     i++;
                 }

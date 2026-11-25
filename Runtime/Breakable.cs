@@ -99,6 +99,11 @@ namespace Devlander.RelicEngine
         public float Travelled { get; protected set; }
         public BreakableObstacleBase Obstacle { get; protected set; }
 
+        // False until Launch: a thrown object added ahead of time stays put and doesn't use up its range.
+        public bool Launched { get; private set; }
+
+        Vector3 launchedFrom;
+
         protected abstract int HitMask { get; }
 
         protected virtual void Awake()
@@ -115,13 +120,22 @@ namespace Devlander.RelicEngine
             Direction = direction.normalized;
             transform.SetParent(roomRoot, true);
             transform.position = new Vector3(from.x, Height, from.z);
+            launchedFrom = transform.position;
+            Travelled = 0f;
+            Launched = true;
         }
 
         protected virtual void Update()
         {
-            float step = Speed * Time.deltaTime;
-            transform.position += Direction * step;
-            Travelled += step;
+            if (!Launched)
+            {
+                return;
+            }
+
+            // Placed from the launch point each frame rather than nudged along: far from the origin at a very high frame
+            // rate, float rounding on every small nudge adds up and a throw would land short of its range.
+            Travelled += Speed * Time.deltaTime;
+            transform.position = launchedFrom + Direction * Travelled;
 
             if (CheckCollisions())
             {

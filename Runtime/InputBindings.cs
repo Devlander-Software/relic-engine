@@ -13,6 +13,8 @@ namespace Devlander.RelicEngine
         float GetAxisRaw(string axisName);
     }
 
+    // Unity's legacy Input Manager (UnityEngine.Input). It throws when Active Input Handling is the Input System package
+    // only; InputSystemSource covers that case.
     public sealed class UnityInputSource : IInputSource
     {
         public static readonly UnityInputSource Instance = new UnityInputSource();
@@ -83,9 +85,10 @@ namespace Devlander.RelicEngine
         readonly HashSet<string> missingAxes = new HashSet<string>(StringComparer.Ordinal);
         IInputSource source;
 
+        // Without a source, uses CreateDefaultSource().
         public InputBindings(IInputSource source = null)
         {
-            this.source = source ?? UnityInputSource.Instance;
+            this.source = source ?? CreateDefaultSource();
         }
 
         public IInputSource Source
@@ -93,9 +96,21 @@ namespace Devlander.RelicEngine
             get => source;
             set
             {
-                source = value ?? UnityInputSource.Instance;
+                source = value ?? CreateDefaultSource();
                 axisEdges.Clear();
+                missingAxes.Clear();
             }
+        }
+
+        // The source for bindings made without one: legacy Input while the project's Active Input Handling includes the
+        // Input Manager ("Input Manager (Old)" or "Both"), otherwise the Input System package's InputSystemSource.
+        public static IInputSource CreateDefaultSource()
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER || !RELIC_INPUT_SYSTEM
+            return UnityInputSource.Instance;
+#else
+            return new InputSystemSource();
+#endif
         }
 
         public event Action Changed;

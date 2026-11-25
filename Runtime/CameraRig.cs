@@ -29,6 +29,10 @@ namespace Devlander.RelicEngine
         public float Pitch => Settings.Pitch;
         public float Distance => Settings.Distance;
         public bool SideView { get; private set; }
+        // The point the camera frames: the room it is looking at, or sliding to.
+        public Vector3 Focus { get; private set; }
+        // True while a slide is under way.
+        public bool Sliding => t < 1f;
 
         Vector3 from, to;
         Quaternion fromRot = Quaternion.identity, toRot = Quaternion.identity;
@@ -52,6 +56,7 @@ namespace Devlander.RelicEngine
 
         public void Snap(Vector3 focus, bool sideView = false)
         {
+            Focus = focus;
             SideView = sideView;
             (to, toRot) = PoseFor(focus, sideView);
             fromRot = toRot;
@@ -59,8 +64,16 @@ namespace Devlander.RelicEngine
             transform.SetPositionAndRotation(to, toRot);
         }
 
+        // With a SlideTime of zero or less, this snaps.
         public void SlideTo(Vector3 focus, bool sideView = false)
         {
+            if (Settings.SlideTime <= 0f)
+            {
+                Snap(focus, sideView);
+                return;
+            }
+
+            Focus = focus;
             SideView = sideView;
             from = transform.position;
             fromRot = transform.rotation;
@@ -68,14 +81,17 @@ namespace Devlander.RelicEngine
             t = 0f;
         }
 
-        void LateUpdate()
+        void LateUpdate() => Advance(Time.deltaTime);
+
+        // Moves a slide on by dt seconds. LateUpdate does this every frame; disable the component to drive it yourself.
+        public void Advance(float dt)
         {
             if (t >= 1f)
             {
                 return;
             }
 
-            t = Mathf.Min(1f, t + Time.deltaTime / Settings.SlideTime);
+            t = Mathf.Min(1f, t + dt / Settings.SlideTime);
             float eased = Mathf.SmoothStep(0f, 1f, t);
             transform.SetPositionAndRotation(
                 Vector3.Lerp(from, to, eased),

@@ -48,12 +48,16 @@ namespace Devlander.RelicEngine
             var locks = new Dictionary<WorldDefBase, int>();
             foreach (var world in worlds)
             {
+                if (world == null) continue;
                 int doorTiles = 0;
-                foreach (var room in world.rooms)
+                if (world.RoomsMatchSize)   // a world still being set up has no rooms to reach
                 {
-                    if (room == null || room.Validate().Count > 0) continue;
-                    valid.Add(room);
-                    doorTiles += room.Count(RoomDefBase.LockedDoor);
+                    foreach (var room in world.rooms)
+                    {
+                        if (room == null || room.Validate().Count > 0) continue;
+                        valid.Add(room);
+                        doorTiles += room.Count(RoomDefBase.LockedDoor);
+                    }
                 }
 
                 locks[world] = doorTiles / 2;   // a locked door fills both tiles of its doorway
@@ -70,7 +74,7 @@ namespace Devlander.RelicEngine
                 }
             }
 
-            Enter(start);
+            if (start != null) Enter(start);
             while (queue.Count > 0)
             {
                 var n = queue.Dequeue();
@@ -248,6 +252,7 @@ namespace Devlander.RelicEngine
 
         public static void ForEachTile(WorldDefBase world, Action<TileNode, char> visit)
         {
+            if (world == null) return;
             var grid = RoomGrid.Current;
             for (int x = 0; x < world.width; x++)
             {

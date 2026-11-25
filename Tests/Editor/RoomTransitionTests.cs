@@ -258,5 +258,49 @@ namespace Devlander.RelicEngine.Tests
             Assert.IsTrue(RoomFlood.NextToReached(reached, new TileNode(world, 0, 0, 0, 2)), "wall beside the floor");
             Assert.IsFalse(RoomFlood.NextToReached(new System.Collections.Generic.HashSet<TileNode>(), new TileNode(world, 0, 0, 0, 2)));
         }
+
+        // ---- half-set-up data ---------------------------------------------------------------------------
+
+        [Test]
+        public void AWorldWhoseRoomsArrayDoesNotMatchItsSizeHasNoRoomsAndDoesNotThrow()
+        {
+            var world = Layout.World("Half", 2, 1, Layout.Room("A", start: true));   // two cells, one slot
+            Assert.IsFalse(world.RoomsMatchSize);
+            Assert.IsNull(world.GetRoom(0, 0));
+            Assert.IsTrue(world.Validate().Any(e => e.Contains("room slots")), "Validate still reports it");
+
+            var items = TestCatalog.NewInventory();
+            Assert.IsEmpty(RoomFlood.Flood(world, world.LinkedWorlds(), items, new TestFloodRules()));
+            int tiles = 0;
+            RoomFlood.ForEachTile(world, (node, tile) => tiles++);
+            Assert.AreEqual(0, tiles);
+            Assert.IsNull(DungeonMapState.BuildGrid(world, items, Vector2Int.zero, "Map", "Compass")[0, 0].Room);
+            Assert.AreEqual(0, new WarpRegistry().RegisterFromWorlds(new[] { world }, RoomDefBase.Start, null));
+
+            world.rooms = null;
+            Assert.IsNull(world.GetRoom(0, 0));
+            Assert.AreEqual(1, world.LinkedWorlds().Count);
+            Assert.IsEmpty(RoomFlood.Flood(world, world.LinkedWorlds(), items, new TestFloodRules()));
+        }
+
+        [Test]
+        public void FloodSkipsMissingWorlds()
+        {
+            var world = Layout.World("W", 1, 1, Layout.Room("A", start: true));
+            var worlds = new System.Collections.Generic.List<WorldDefBase> { world, null };
+            Assert.IsNotEmpty(RoomFlood.Flood(world, worlds, TestCatalog.NewInventory(), new TestFloodRules()));
+            Assert.IsEmpty(RoomFlood.Flood(null, worlds, TestCatalog.NewInventory(), new TestFloodRules()));
+            Assert.DoesNotThrow(() => RoomFlood.ForEachTile(null, (node, tile) => { }));
+        }
+
+        [Test]
+        public void WarpRegistrySkipsRoomsWhoseLayoutIsBroken()
+        {
+            var good = Layout.Room("Good", new[] { East }, start: true);
+            var broken = Layout.Room("Broken", new[] { West });
+            broken.rows[1] = "#";   // too short: reading it tile by tile used to throw
+            var world = Layout.World("W", 2, 1, good, broken);
+            Assert.AreEqual(1, new WarpRegistry().RegisterFromWorlds(new[] { world }, RoomDefBase.Start, null));
+        }
     }
 }

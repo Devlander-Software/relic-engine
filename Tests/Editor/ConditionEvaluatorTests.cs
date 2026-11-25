@@ -85,6 +85,20 @@ namespace Devlander.RelicEngine.Tests
         }
 
         [Test]
+        public void NamesMayContainUnderscores()
+        {
+            var conditions = TestCatalog.NewEvaluator(("spring_boots", "sword"));
+            var inv = TestCatalog.NewInventory();
+            Assert.DoesNotThrow(() => conditions.Check("spring_boots & !f.met_owl"));
+            Assert.IsFalse(conditions.Evaluate("spring_boots", inv));
+
+            inv.Add(TestCatalog.Sword);
+            Assert.IsTrue(conditions.Evaluate("spring_boots & !f.met_owl", inv));
+            inv.Flags.Add("met_owl");
+            Assert.IsFalse(conditions.Evaluate("spring_boots & !f.met_owl", inv));
+        }
+
+        [Test]
         public void CatalogCapsAreApplied()
         {
             var inv = TestCatalog.NewInventory();

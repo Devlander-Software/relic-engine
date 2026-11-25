@@ -49,11 +49,110 @@ namespace Devlander.RelicEngine.Tests
             file.Delete();
         }
 
+        static SaveFile FreshSaveFile(string name)
+        {
+            var file = new SaveFile("ignored.json") { Path = Path.Combine(Application.temporaryCachePath, name) };
+            file.Delete();
+            return file;
+        }
+
+        static int CoinsIn(string path) => JsonUtility.FromJson<Payload>(File.ReadAllText(path)).coins;
+
+        [Test]
+        public void SavingKeepsThePreviousSaveAsABackupAndLeavesNoTempFile()
+        {
+            var file = FreshSaveFile("relic-engine-test-backup.json");
+            file.Save(new Payload { coins = 1, done = new string[0] });
+            Assert.IsFalse(File.Exists(file.BackupPath), "the first save has nothing to back up");
+
+            file.Save(new Payload { coins = 2, done = new string[0] });
+            Assert.AreEqual(2, file.Load<Payload>().coins);
+            Assert.AreEqual(1, CoinsIn(file.BackupPath));
+            Assert.IsFalse(File.Exists(file.TempPath), "no temp file left behind");
+
+            file.Delete();
+            Assert.IsFalse(File.Exists(file.Path) || File.Exists(file.TempPath) || File.Exists(file.BackupPath));
+            Assert.IsFalse(file.Exists);
+        }
+
+        [Test]
+        public void AnInterruptedSaveLoadsFromItsTempFile()
+        {
+            // The old SaveFile deleted the save before moving the .tmp in; a crash between the two left only the .tmp.
+            var file = FreshSaveFile("relic-engine-test-interrupted.json");
+            File.WriteAllText(file.TempPath, JsonUtility.ToJson(new Payload { coins = 5, done = new[] { "x" } }));
+            Assert.IsTrue(file.Exists, "a leftover .tmp counts as a save to continue from");
+
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(@"loaded .*\.tmp instead"));
+            var back = file.Load<Payload>();
+            Assert.AreEqual(5, back.coins);
+            Assert.AreEqual(new[] { "x" }, back.done);
+            file.Delete();
+        }
+
+        [Test]
+        public void AnUnreadableSaveFallsBackToTheBackup()
+        {
+            var file = FreshSaveFile("relic-engine-test-fallback.json");
+            file.Save(new Payload { coins = 3, done = new string[0] });
+            file.Save(new Payload { coins = 4, done = new string[0] });
+            File.WriteAllText(file.Path, "{ not json");
+
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("couldn't read"));
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex(@"loaded .*\.bak instead"));
+            Assert.AreEqual(3, file.Load<Payload>().coins);
+            file.Delete();
+        }
+
+        [Test]
+        public void SavingOverAnUnreadableSaveKeepsTheReadableBackup()
+        {
+            var file = FreshSaveFile("relic-engine-test-keepbak.json");
+            file.Save(new Payload { coins = 1, done = new string[0] });
+            file.Save(new Payload { coins = 2, done = new string[0] });   // the backup now holds 1
+            File.WriteAllText(file.Path, "{ not json");
+
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("couldn't read"));
+            file.Save(new Payload { coins = 3, done = new string[0] });
+            Assert.AreEqual(3, file.Load<Payload>().coins);
+            Assert.AreEqual(1, CoinsIn(file.BackupPath), "the unreadable save didn't replace the backup");
+            file.Delete();
+        }
+
         sealed class Host : IPersistenceHost
         {
             public readonly System.Collections.Generic.List<string> Done = new System.Collections.Generic.List<string>();
             public void MarkDone(string id) => Done.Add(id);
             public bool IsDone(string id) => Done.Contains(id);
+        }
+
+        [Test]
+        public void PlayStartClearsSessionStateButKeepsVolumes()
+        {
+            try
+            {
+                SoundHub.MasterVolume = 0.5f;
+                SoundHub.Play(901, null, null, null);
+                SoundHub.PlayMusic(902, null, null, null);
+                Persistent.Host = new Host();
+
+                PlayStart.Reset(typeof(SoundHub));
+                PlayStart.Reset(typeof(Persistent));
+
+                Assert.AreEqual(0, SoundHub.Count(901));
+                Assert.AreEqual(0, SoundHub.MusicCount(902));
+                Assert.AreEqual(SoundHub.NoMusic, SoundHub.CurrentMusicId);
+                Assert.IsNull(Persistent.Host);
+                Assert.AreEqual(0.5f, SoundHub.MasterVolume, "volumes are settings, so they survive");
+            }
+            finally
+            {
+                SoundHub.ResetAudioSettings();
+                SoundHub.StopMusic();
+                SoundHub.ResetCounts();
+                SoundHub.ResetMusicCounts();
+                Persistent.Host = null;
+            }
         }
 
         sealed class KeepsItself : MonoBehaviour, IPersistentRestorable
@@ -205,6 +304,129 @@ namespace Devlander.RelicEngine.Tests
             Assert.IsTrue(smith.Progress(host.Inventory, host.Conditions));
             Assert.IsTrue(host.Inventory.Has(TestCatalog.Sword));
             Assert.IsFalse(smith.Progress(host.Inventory, host.Conditions), "the sword changes which opening applies");
+        }
+
+        [Test]
+        public void SelectingAnUnaffordableChoiceDoesNothing()
+        {
+            var host = new DialogueHost();
+            var npc = new NpcDef
+            {
+                Id = "merchant",
+                Name = "Merchant",
+                Nodes = new[]
+                {
+                    new DialogueNode
+                    {
+                        Text = "Trade key for sword?",
+                        Choices = new[]
+                        {
+                            new DialogueChoice
+                            {
+                                Text = "Trade",
+                                Next = 1,
+                                Effect = new DialogueEffect { Take = TestCatalog.Key, Give = TestCatalog.Sword },
+                            },
+                            new DialogueChoice { Text = "Leave" },
+                        },
+                    },
+                    new DialogueNode { Text = "Done." },
+                },
+            };
+
+            var session = new DialogueSession(host, npc);
+            Assert.IsFalse(session.CanSelect(0), "unaffordable choice cannot be selected");
+            Assert.IsTrue(session.CanSelect(1), "plain choice can be selected");
+            Assert.IsFalse(session.CanSelect(-1));
+            Assert.IsFalse(session.CanSelect(2));
+
+            session.Select(0);
+            Assert.AreEqual(0, host.Effects, "no effect applied");
+            Assert.AreEqual(0, host.Selects, "no selection reported");
+            Assert.AreEqual(0, host.Ends, "conversation did not end");
+            Assert.IsFalse(host.Inventory.Has(TestCatalog.Sword), "sword was not given");
+            Assert.AreEqual("Trade key for sword?", session.Text, "conversation did not advance");
+
+            host.Inventory.Add(TestCatalog.Key);
+            Assert.IsTrue(session.CanSelect(0), "affordable choice can now be selected");
+            session.Select(0);
+            Assert.AreEqual(1, host.Effects);
+            Assert.AreEqual(1, host.Selects);
+            Assert.IsTrue(host.Inventory.Has(TestCatalog.Sword));
+            Assert.AreEqual("Done.", session.Text);
+        }
+
+        [Test]
+        public void SelectingAChoiceWithNoInventoryChangeDoesNotFireEffectApplied()
+        {
+            var host = new DialogueHost();
+            var npc = new NpcDef
+            {
+                Id = "companion",
+                Name = "Companion",
+                Nodes = new[]
+                {
+                    new DialogueNode
+                    {
+                        Text = "Ready?",
+                        Choices = new[]
+                        {
+                            new DialogueChoice
+                            {
+                                Text = "Follow me",
+                                Next = 1,
+                                Effect = new DialogueEffect { Take = Inventory.NoItem, Give = Inventory.NoItem, SetFlags = new[] { "follow" } },
+                            },
+                        },
+                    },
+                    new DialogueNode { Text = "Right behind you." },
+                },
+            };
+
+            var session1 = new DialogueSession(host, npc);
+            session1.Select(0);
+            Assert.AreEqual(1, host.Effects, "flag was newly added");
+            Assert.AreEqual(1, host.Selects);
+
+            var session2 = new DialogueSession(host, npc);
+            Assert.IsTrue(session2.CanSelect(0));
+            session2.Select(0);
+            Assert.AreEqual(1, host.Effects, "flag already set: inventory did not change so DialogueEffectApplied does not fire");
+            Assert.AreEqual(2, host.Selects, "choice selection still advances");
+            Assert.AreEqual("Right behind you.", session2.Text);
+        }
+
+        [Test]
+        public void NpcDefValidateCatchesOutOfRangeNextAndBadConditions()
+        {
+            var eval = TestCatalog.NewEvaluator();
+            Assert.IsEmpty(Smith().Validate(eval));
+
+            var empty = new NpcDef { Id = "empty", Nodes = new DialogueNode[0] };
+            Assert.IsNotEmpty(empty.Validate(eval));
+
+            var broken = new NpcDef
+            {
+                Id = "broken",
+                Nodes = new[]
+                {
+                    new DialogueNode
+                    {
+                        Condition = "unknown_item",
+                        Text = "Hi",
+                        Next = 5,
+                        Choices = new[]
+                        {
+                            new DialogueChoice { Text = "Bad cond", Condition = "sword &", Next = 0 },
+                            new DialogueChoice { Text = "Bad next", Next = -2 },
+                            new DialogueChoice { Text = "Also bad", Next = 2 },
+                        },
+                    },
+                },
+            };
+
+            var errors = broken.Validate(eval);
+            Assert.AreEqual(5, errors.Count, "expected node condition, node next, choice 0 condition, choice 1 next, choice 2 next");
         }
 
         [Test]

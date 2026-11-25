@@ -3,6 +3,7 @@
   "rootNamespace": "Devlander.RelicEngine.Tests",
   "references": [
     "Devlander.RelicEngine.Runtime",
+    "Devlander.RelicEngine.Editor",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

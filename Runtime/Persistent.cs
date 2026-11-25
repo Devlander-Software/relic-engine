@@ -24,6 +24,11 @@ namespace Devlander.RelicEngine
         // Set by the game (usually in its manager's Awake) so MarkDone can reach it.
         public static IPersistenceHost Host { get; set; }
 
+        // With domain reload turned off (Enter Play Mode Options), Host would still point at the previous play
+        // session's manager. Clear it when play starts, before any scene loads; the game sets it again in Awake.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSessionState() => Host = null;
+
         public string Id;
 
         public static void Add(GameObject go, string id)

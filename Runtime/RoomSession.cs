@@ -1,0 +1,434 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace Devlander.RelicEngine
+{
+    // Builds one room's content. The session creates the room's root GameObject at the room's centre and calls Build
+    // while the root is active, then deactivates the root; it is activated again whenever the room is entered.
+    public interface IRoomFactory
+    {
+        void Build(RoomInstance room);
+    }
+
+    [Serializable]
+    public class RoomSessionSettings
+    {
+        // How far inside a room an actor arrives after crossing an edge, in world units (1.2 tiles of the default grid).
+        public float EntryInset = 1.8f;
+        // Where worlds sit: world i's start room is centred on i x WorldOffset. Keep it larger than any world.
+        public Vector3 WorldOffset = new Vector3(0f, 0f, 1000f);
+        // How long a room left by a slide stays active when the session has no CameraRig. With a rig, the rig's
+        // SlideTime is used, so the room disappears as the camera arrives.
+        public float SlideTime = 0.35f;
+    }
+
+    // One built room: its data, where it sits and its root GameObject.
+    public sealed class RoomInstance
+    {
+        public WorldDefBase World { get; }
+        public RoomDefBase Def { get; }
+        public Vector2Int Cell { get; }      // grid cell in World
+        public Vector3 Center { get; }       // world position of the room's centre
+        public GameObject Root { get; }
+
+        internal RoomInstance(WorldDefBase world, RoomDefBase def, Vector2Int cell, Vector3 center, GameObject root)
+        {
+            World = world;
+            Def = def;
+            Cell = cell;
+            Center = center;
+            Root = root;
+        }
+
+        // A save reference to a spot in this room (local is relative to Center).
+        public RoomRef ToRef(Vector3 local) => new RoomRef(World.name, Cell, local);
+
+        public override string ToString() => $"{World.name}/{Def.name} ({Cell.x},{Cell.y})";
+    }
+
+    // An actor crossing a room edge: the side crossed, the room beyond, and where to arrive in it (relative to its centre).
+    public readonly struct RoomExit
+    {
+        public readonly RoomDefBase.Side Side;
+        public readonly RoomInstance Room;
+        public readonly Vector3 Entry;
+
+        public RoomExit(RoomDefBase.Side side, RoomInstance room, Vector3 entry)
+        {
+            Side = side;
+            Room = room;
+            Entry = entry;
+        }
+    }
+
+    // The room-by-room loop of an adventure. Build makes every room of a set of worlds up front through an IRoomFactory,
+    // all inactive. One room is current: entering a room activates it, moves the CameraRig (a slide for an edge
+    // crossing, a snap otherwise, with the room's side-view pitch) and raises RoomEntered, where the game moves its actor
+    // and handles lighting, music, saving and visit tracking. A room left by a slide stays active until the slide is
+    // over, so call Tick every frame.
+    //
+    // Stairs down go to the start room of the current room's stairsTo world and remember where the actor stood; stairs up
+    // go back there. The way back up always leads out of the current world: entering another world any other way, such
+    // as a warp, forgets the flights of stairs that no longer apply.
+    //
+    // Geometry comes from RoomGrid.Current, so set it before Build. Rooms lie on the XZ plane; each world's start room is
+    // centred on that world's origin (see RoomSessionSettings.WorldOffset).
+    public sealed class RoomSession
+    {
+        readonly IRoomFactory factory;
+        readonly List<WorldDefBase> worlds = new List<WorldDefBase>();
+        readonly Dictionary<WorldDefBase, RoomInstance[,]> rooms = new Dictionary<WorldDefBase, RoomInstance[,]>();
+        readonly Stack<(RoomInstance room, Vector3 local)> stairsBack = new Stack<(RoomInstance, Vector3)>();
+        float leaveTimer;
+
+        public RoomSession(IRoomFactory factory, CameraRig cameraRig = null, RoomSessionSettings settings = null)
+        {
+            this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
+            CameraRig = cameraRig;
+            Settings = settings ?? new RoomSessionSettings();
+        }
+
+        public RoomSessionSettings Settings { get; }
+
+        // Moved to every room entered. Optional: without one, move your camera in RoomEntered.
+        public CameraRig CameraRig { get; set; }
+
+        // After a room is entered: the room left (null the first time; the same room when re-entering it) and the room
+        // entered. Current and EntryLocal are already set. Don't enter another room from a handler.
+        public event Action<RoomInstance, RoomInstance> RoomEntered;
+
+        public RoomInstance Current { get; private set; }
+
+        // The room the camera is sliding away from. It stays active until the slide is over.
+        public RoomInstance Leaving { get; private set; }
+
+        public bool Transitioning => Leaving != null;
+
+        // Where the actor arrived in the current room, relative to its centre: worth saving, and a fair retry spot.
+        public Vector3 EntryLocal { get; private set; }
+
+        public Vector3 EntryPosition => Current != null ? Current.Center + EntryLocal : EntryLocal;
+
+        // How many flights of stairs lead back up.
+        public int StairsDepth => stairsBack.Count;
+
+        // The built worlds, in build order.
+        public IReadOnlyList<WorldDefBase> Worlds => worlds;
+
+        public IEnumerable<RoomInstance> AllRooms
+        {
+            get
+            {
+                foreach (var world in worlds)
+                {
+                    foreach (var room in rooms[world])
+                    {
+                        if (room != null) yield return room;
+                    }
+                }
+            }
+        }
+
+        float SlideTime => CameraRig != null ? CameraRig.SlideTime : Settings.SlideTime;
+
+        // Builds a world and every world its stairs lead to.
+        public void Build(WorldDefBase world)
+        {
+            if (world == null) throw new ArgumentNullException(nameof(world));
+            Build(world.LinkedWorlds());
+        }
+
+        // Builds every room of these worlds, replacing anything built before. Null worlds, repeats and empty cells are
+        // skipped, and a world whose rooms array doesn't match its size builds no rooms.
+        public void Build(IEnumerable<WorldDefBase> toBuild)
+        {
+            if (toBuild == null) throw new ArgumentNullException(nameof(toBuild));
+            Clear();
+            var grid = RoomGrid.Current;
+            foreach (var world in toBuild)
+            {
+                if (world == null || rooms.ContainsKey(world)) continue;
+
+                var origin = Settings.WorldOffset * worlds.Count;
+                var cells = new RoomInstance[Mathf.Max(0, world.width), Mathf.Max(0, world.height)];
+                worlds.Add(world);
+                rooms[world] = cells;
+                for (int x = 0; x < world.width; x++)
+                {
+                    for (int y = 0; y < world.height; y++)
+                    {
+                        var def = world.GetRoom(x, y);
+                        if (def == null) continue;
+
+                        var center = origin + new Vector3((x - world.start.x) * grid.RoomWidth, 0f, (y - world.start.y) * grid.RoomDepth);
+                        var root = new GameObject($"Room {def.name}");
+                        root.transform.position = center;
+                        var room = new RoomInstance(world, def, new Vector2Int(x, y), center, root);
+                        cells[x, y] = room;
+                        factory.Build(room);
+                        root.SetActive(false);
+                    }
+                }
+            }
+        }
+
+        // Destroys every built room and forgets the current room and the stairs.
+        public void Clear()
+        {
+            foreach (var room in AllRooms)
+            {
+                if (room.Root == null) continue;
+                if (Application.isPlaying) Object.Destroy(room.Root);
+                else Object.DestroyImmediate(room.Root);
+            }
+
+            worlds.Clear();
+            rooms.Clear();
+            stairsBack.Clear();
+            Current = null;
+            Leaving = null;
+            EntryLocal = Vector3.zero;
+            leaveTimer = 0f;
+        }
+
+        // The room built at a cell of a world, or null.
+        public RoomInstance GetRoom(WorldDefBase world, Vector2Int cell) =>
+            world != null && rooms.TryGetValue(world, out var cells) && cell.x >= 0 && cell.y >= 0 &&
+            cell.x < cells.GetLength(0) && cell.y < cells.GetLength(1)
+                ? cells[cell.x, cell.y]
+                : null;
+
+        public RoomInstance StartRoom(WorldDefBase world) => world != null ? GetRoom(world, world.start) : null;
+
+        // Where an actor starts in a world, relative to its start room's centre: the player start tile (P), or the centre.
+        public Vector3 StartSpot(WorldDefBase world)
+        {
+            var def = world != null ? world.GetRoom(world.start.x, world.start.y) : null;
+            return def != null && Fits(def) && def.TryFindStart(out var cell) ? RoomGrid.Current.TileCenter(cell.x, cell.y) : Vector3.zero;
+        }
+
+        // The built world with this name, or null.
+        public WorldDefBase FindWorld(string name)
+        {
+            foreach (var world in worlds)
+            {
+                if (world != null && world.name == name) return world;
+            }
+
+            return null;
+        }
+
+        // Enters a room with the actor at local (relative to the room's centre). A slide keeps the room being left
+        // active while the camera moves; otherwise it is deactivated at once.
+        public void Enter(RoomInstance room, Vector3 local, bool slide = true)
+        {
+            if (room == null) throw new ArgumentNullException(nameof(room));
+
+            var previous = Current;
+
+            // A room still showing from the last slide is put away now, unless it's the one coming back into view.
+            if (Leaving != null && Leaving != room) Hide(Leaving);
+            Leaving = null;
+
+            if (previous != null && previous != room)
+            {
+                if (slide && SlideTime > 0f)
+                {
+                    Leaving = previous;
+                    leaveTimer = SlideTime;
+                }
+                else
+                {
+                    Hide(previous);
+                }
+            }
+
+            Current = room;
+            EntryLocal = local;
+            if (room.Root != null) room.Root.SetActive(true);
+            ForgetStairsOutside(room.World);
+
+            if (CameraRig != null)
+            {
+                if (slide) CameraRig.SlideTo(room.Center, room.Def.sideView);
+                else CameraRig.Snap(room.Center, room.Def.sideView);
+            }
+
+            RoomEntered?.Invoke(previous, room);
+        }
+
+        // Call every frame with the frame time: deactivates the room being left once the slide is over.
+        public void Tick(float dt)
+        {
+            if (Leaving == null) return;
+            leaveTimer -= dt;
+            if (leaveTimer > 0f) return;
+            Hide(Leaving);
+            Leaving = null;
+        }
+
+        // Whether a world position has crossed an edge of the current room into a built neighbour. Entry is the crossing
+        // point carried over the edge and EntryInset inside the neighbour. Off the map or into an empty cell, false.
+        public bool TryFindExit(Vector3 position, out RoomExit exit)
+        {
+            exit = default;
+            if (Current == null) return false;
+
+            var grid = RoomGrid.Current;
+            Vector3 local = position - Current.Center;
+            float halfW = grid.RoomWidth / 2f;
+            float halfD = grid.RoomDepth / 2f;
+            float inset = Settings.EntryInset;
+
+            RoomDefBase.Side side;
+            Vector3 entry;
+            if (local.x < -halfW) { side = RoomDefBase.Side.West; entry = new Vector3(halfW - inset, 0f, local.z); }
+            else if (local.x > halfW) { side = RoomDefBase.Side.East; entry = new Vector3(-halfW + inset, 0f, local.z); }
+            else if (local.z > halfD) { side = RoomDefBase.Side.North; entry = new Vector3(local.x, 0f, -halfD + inset); }
+            else if (local.z < -halfD) { side = RoomDefBase.Side.South; entry = new Vector3(local.x, 0f, halfD - inset); }
+            else return false;
+
+            var next = GetRoom(Current.World, Current.Cell + WorldDefBase.Step(side));
+            if (next == null) return false;
+
+            exit = new RoomExit(side, next, entry);
+            return true;
+        }
+
+        // Slides into the neighbouring room if a world position has crossed an edge into one.
+        public bool TakeExit(Vector3 position)
+        {
+            if (!TryFindExit(position, out var exit)) return false;
+            Enter(exit.Room, exit.Entry, slide: true);
+            return true;
+        }
+
+        // Takes the current room's stairs down to its stairsTo world's start room, remembering the actor's position for
+        // the way back. False if the room has no stairs or their world has no start room built.
+        public bool TakeStairsDown(Vector3 position)
+        {
+            var target = Current != null ? Current.Def.stairsTo : null;
+            var start = StartRoom(target);
+            if (start == null) return false;
+
+            stairsBack.Push((Current, position - Current.Center));
+            Enter(start, StartSpot(target), slide: false);
+            return true;
+        }
+
+        // Goes back up the last stairs taken down, to where the actor stood. False if there are none.
+        public bool TakeStairsUp()
+        {
+            if (stairsBack.Count == 0) return false;
+            var (room, local) = stairsBack.Pop();
+            Enter(room, local, slide: false);
+            return true;
+        }
+
+        // Forgets every flight of stairs back up.
+        public void ClearStairs() => stairsBack.Clear();
+
+        // Snaps to a room cell of a world, with the actor at local. False, with a warning, if no room was built there.
+        public bool WarpTo(WorldDefBase world, Vector2Int cell, Vector3 local)
+        {
+            var room = GetRoom(world, cell);
+            if (room == null)
+            {
+                Debug.LogWarning($"RoomSession: no room at ({cell.x},{cell.y}) in {(world != null ? world.name : "a missing world")}.");
+                return false;
+            }
+
+            Enter(room, local, slide: false);
+            return true;
+        }
+
+        // Snaps to a warp point from a WarpRegistry, landing at its LandingOffset.
+        public bool WarpTo(WarpPoint point) => WarpTo(FindWorld(point.WorldName), point.GridCell, point.LandingOffset);
+
+        // Snaps to a world's start room, at its player start.
+        public bool WarpToStart(WorldDefBase world) => WarpTo(world, world != null ? world.start : default, StartSpot(world));
+
+        // The current room and the actor's entry spot, for a save. Null before any room is entered.
+        public RoomRef CurrentRef() => Current?.ToRef(EntryLocal);
+
+        // The built room a saved reference points at.
+        public bool TryResolve(RoomRef saved, out RoomInstance room)
+        {
+            room = saved != null ? GetRoom(FindWorld(saved.world), saved.Cell) : null;
+            return room != null;
+        }
+
+        // Snaps to a saved spot. False if no built room matches it.
+        public bool TryEnter(RoomRef saved)
+        {
+            if (!TryResolve(saved, out var room)) return false;
+            Enter(room, saved.local, slide: false);
+            return true;
+        }
+
+        // The flights of stairs back up, for a save: outermost first.
+        public List<RoomRef> SaveStairs()
+        {
+            var back = stairsBack.ToArray();   // innermost first
+            var refs = new List<RoomRef>(back.Length);
+            for (int i = back.Length - 1; i >= 0; i--)
+            {
+                refs.Add(back[i].room.ToRef(back[i].local));
+            }
+
+            return refs;
+        }
+
+        // Replaces the flights of stairs back up with saved ones (outermost first). Rooms that no longer exist are skipped.
+        public void RestoreStairs(IEnumerable<RoomRef> saved)
+        {
+            stairsBack.Clear();
+            if (saved == null) return;
+            foreach (var r in saved)
+            {
+                if (TryResolve(r, out var room)) stairsBack.Push((room, r.local));
+            }
+        }
+
+        // The current room's tile cell under a world position. False outside the room, or before any room is entered.
+        public bool TryGetTile(Vector3 position, out Vector2Int cell)
+        {
+            cell = default;
+            return Current != null && RoomGrid.Current.TryGetTile(position - Current.Center, out cell);
+        }
+
+        // The current room's tile under a world position: a wall outside the room.
+        public char TileAt(Vector3 position) =>
+            TryGetTile(position, out var cell) && Fits(Current.Def) ? Current.Def.At(cell.x, cell.y) : RoomDefBase.Wall;
+
+        // Drops the flights of stairs back up that can't lead out of this world. The innermost flight left must be the
+        // one that came down into it. Stairs keep this true already, so this only trims after a warp to another world.
+        void ForgetStairsOutside(WorldDefBase world)
+        {
+            while (stairsBack.Count > 0 && stairsBack.Peek().room.Def.stairsTo != world)
+            {
+                stairsBack.Pop();
+            }
+        }
+
+        static void Hide(RoomInstance room)
+        {
+            if (room.Root != null) room.Root.SetActive(false);
+        }
+
+        // The room's rows match RoomGrid.Current, so its tiles can be read.
+        static bool Fits(RoomDefBase def)
+        {
+            var grid = RoomGrid.Current;
+            if (def.rows == null || def.rows.Length != grid.Rows) return false;
+            foreach (var row in def.rows)
+            {
+                if (row == null || row.Length != grid.Cols) return false;
+            }
+
+            return true;
+        }
+    }
+}

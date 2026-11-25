@@ -126,7 +126,7 @@ namespace Devlander.RelicEngine
                     for (int y = 0; y < world.height; y++)
                     {
                         var room = world.GetRoom(x, y);
-                        if (room == null) continue;
+                        if (room == null || room.Validate().Count > 0) continue;   // a broken layout can't be read tile by tile
                         for (int c = 0; c < grid.Cols; c++)
                         {
                             for (int r = 0; r < grid.Rows; r++)

@@ -36,8 +36,12 @@ namespace Devlander.RelicEngine
             return found;
         }
 
+        // The rooms array exists and has one slot per grid cell. A world still being set up may not; GetRoom then
+        // returns null for every cell and Validate reports the problem.
+        public bool RoomsMatchSize => rooms != null && width > 0 && height > 0 && rooms.Length == width * height;
+
         public RoomDefBase GetRoom(int x, int y) =>
-            x >= 0 && y >= 0 && x < width && y < height ? rooms[y * width + x] : null;
+            RoomsMatchSize && x >= 0 && y >= 0 && x < width && y < height ? rooms[y * width + x] : null;
 
         public static Vector2Int Step(RoomDefBase.Side side) => side switch
         {

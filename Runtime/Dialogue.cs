@@ -96,6 +96,64 @@ namespace Devlander.RelicEngine
 
             return false;
         }
+
+        public List<string> Validate(ConditionEvaluator conditions)
+        {
+            var errors = new List<string>();
+            if (Nodes == null || Nodes.Length == 0)
+            {
+                errors.Add("has no dialogue nodes");
+                return errors;
+            }
+
+            for (int i = 0; i < Nodes.Length; i++)
+            {
+                var node = Nodes[i];
+                if (node == null)
+                {
+                    errors.Add($"node {i} is null");
+                    continue;
+                }
+
+                CheckCondition(conditions, node.Condition, $"node {i} condition", errors);
+                if (node.Next < -1 || node.Next >= Nodes.Length)
+                {
+                    errors.Add($"node {i} next {node.Next} is out of range (0..{Nodes.Length - 1})");
+                }
+
+                if (node.Choices == null) continue;
+                for (int j = 0; j < node.Choices.Length; j++)
+                {
+                    var choice = node.Choices[j];
+                    if (choice == null)
+                    {
+                        errors.Add($"node {i} choice {j} is null");
+                        continue;
+                    }
+
+                    CheckCondition(conditions, choice.Condition, $"node {i} choice {j} condition", errors);
+                    if (choice.Next < -1 || choice.Next >= Nodes.Length)
+                    {
+                        errors.Add($"node {i} choice {j} next {choice.Next} is out of range (0..{Nodes.Length - 1})");
+                    }
+                }
+            }
+
+            return errors;
+        }
+
+        static void CheckCondition(ConditionEvaluator conditions, string expression, string context, List<string> errors)
+        {
+            if (conditions == null || string.IsNullOrWhiteSpace(expression)) return;
+            try
+            {
+                conditions.Check(expression);
+            }
+            catch (FormatException e)
+            {
+                errors.Add($"{context}: {e.Message}");
+            }
+        }
     }
 
     // What a conversation needs from the game around it.
@@ -159,7 +217,21 @@ namespace Devlander.RelicEngine
                 return;
             }
 
+            if (node < 0 || node >= npc.Nodes.Length)
+            {
+                host.DialogueEnded();
+                return;
+            }
+
             Go(npc.Nodes[node].Next);
+        }
+
+        public bool CanSelect(int index)
+        {
+            var choices = Choices;
+            if (index < 0 || index >= choices.Length) return false;
+            var choice = choices[index];
+            return choice.Effect == null || (host.Inventory != null && choice.Effect.CanApply(host.Inventory));
         }
 
         public void Select(int index)
@@ -169,8 +241,8 @@ namespace Devlander.RelicEngine
             var choice = choices[index];
             if (choice.Effect != null)
             {
-                choice.Effect.Apply(host.Inventory);
-                host.DialogueEffectApplied();
+                if (host.Inventory == null || !choice.Effect.CanApply(host.Inventory)) return;
+                if (choice.Effect.Apply(host.Inventory)) host.DialogueEffectApplied();
             }
 
             host.DialogueSelected();

@@ -28,6 +28,23 @@ namespace Devlander.RelicEngine
 
         public static int CurrentMusicId { get; private set; } = NoMusic;
 
+        // With domain reload turned off (Enter Play Mode Options), statics survive from one play session to the next.
+        // Clear what belongs to a session when play starts. Master/SFX/music volumes and mute are settings, so they stay.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSessionState()
+        {
+            counts.Clear();
+            musicCounts.Clear();
+            source = null;
+            musicSource = null;
+            CurrentMusicId = NoMusic;
+            musicDuck = 1f;
+            musicClipVolume = 1f;
+            fadeDuration = 0f;
+            fadeElapsed = 0f;
+            fadingOut = false;
+        }
+
         public static float MasterVolume
         {
             get => masterVolume;

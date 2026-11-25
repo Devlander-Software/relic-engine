@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 
 namespace Devlander.RelicEngine.Tests
@@ -39,7 +40,7 @@ namespace Devlander.RelicEngine.Tests
         public const char Down = 'D';
         public const char Gate = 'G';   // needs the sword
 
-        static readonly TileSet Set = new TileSet(".#PLBSOD" + Gate, tile => tile switch
+        static readonly TileSet Set = new TileSet(".#PLBSOD" + Ladder + Gate, tile => tile switch
         {
             Wall => null,
             Pit => null,
@@ -114,12 +115,33 @@ namespace Devlander.RelicEngine.Tests
         }
     }
 
+    // Runs a type's [RuntimeInitializeOnLoadMethod(SubsystemRegistration)] method, as Unity does when play starts.
+    public static class PlayStart
+    {
+        public static void Reset(Type type)
+        {
+            foreach (var method in type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                var hook = (RuntimeInitializeOnLoadMethodAttribute)Attribute.GetCustomAttribute(method, typeof(RuntimeInitializeOnLoadMethodAttribute));
+                if (hook != null && hook.loadType == RuntimeInitializeLoadType.SubsystemRegistration)
+                {
+                    method.Invoke(null, null);
+                    return;
+                }
+            }
+
+            throw new InvalidOperationException($"{type.Name} has no reset that runs when play starts");
+        }
+    }
+
     public sealed class TestFloodRules : IFloodRules
     {
         public ConditionEvaluator Conditions { get; } = TestCatalog.NewEvaluator();
         public bool IsStairs(char tile) => tile == TestRoom.Down;
         public bool IsPit(char tile) => tile == TestRoom.Pit;
-        public int PitSpan(Inventory items) => 0;
+        // How many tiles a hop clears (0: no hop).
+        public int Span { get; set; }
+        public int PitSpan(Inventory items) => Span;
 
         public bool CanPassDoor(char door, WorldDefBase world, RoomDefBase room, Inventory items, int lockedDoors) =>
             door == RoomDefBase.LockedDoor ? items.InDungeon(world.name, "Key") >= lockedDoors : door == RoomDefBase.Shutter;
