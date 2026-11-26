@@ -11,7 +11,8 @@ namespace Devlander.RelicEngine
     }
 
     // The shape of a room: how many tiles across and deep, how big a tile is in world units, and which plane rooms lie on.
-    // A game that wants other dimensions assigns RoomGrid.Current once, before any room asset is validated or built.
+    // A game that wants other dimensions assigns RoomGrid.Current once, before any room asset is validated or built. A world
+    // can have rooms of its own size (WorldDefBase.Grid); code that reads that world's rooms runs inside RoomGrid.Use.
     public sealed class RoomGrid
     {
         public int Cols { get; }
@@ -78,11 +79,49 @@ namespace Devlander.RelicEngine
         public static RoomGrid Widescreen(float tileSize = 1f, RoomPlane plane = RoomPlane.XZ) => new RoomGrid(32, 18, tileSize, plane);
 
         static RoomGrid current = new RoomGrid(10, 8, 1.5f);
+        static RoomGrid scoped;
 
+        // The grid in use: inside a Use scope, that scope's grid; otherwise the game's grid (Default). Setting it sets the
+        // game's grid.
         public static RoomGrid Current
         {
-            get => current;
+            get => scoped ?? current;
             set => current = value ?? throw new System.ArgumentNullException(nameof(value));
+        }
+
+        // The game's grid, outside any Use scope. Worlds without a grid of their own use it.
+        public static RoomGrid Default => current;
+
+        // Makes grid the current one until the scope is disposed, for code that reads one world's rooms:
+        //     using (RoomGrid.Use(world.Grid)) { ... }
+        // Scopes nest. A null grid leaves the current one in use.
+        public static Scope Use(RoomGrid grid)
+        {
+            var scope = new Scope(scoped);
+            if (grid != null) scoped = grid;
+            return scope;
+        }
+
+        // A scope left open by an exception would carry into the next play session with domain reload off.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetScope() => scoped = null;
+
+        // Ends a Use scope: the grid that was current before it is back.
+        public readonly struct Scope : System.IDisposable
+        {
+            readonly RoomGrid previous;
+            readonly bool started;
+
+            internal Scope(RoomGrid previous)
+            {
+                this.previous = previous;
+                started = true;
+            }
+
+            public void Dispose()
+            {
+                if (started) scoped = previous;
+            }
         }
     }
 }

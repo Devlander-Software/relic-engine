@@ -64,9 +64,10 @@ namespace Devlander.RelicEngine
                 return null;
             }
 
+            using var scope = RoomGrid.Use(world.Grid);   // doorways are read at the world's room size
             var grid = new DungeonCellState[world.width, world.height];
-            bool hasMap = inventory != null && inventory.HasDungeonItem(world.name, mapItemKey);
-            bool hasCompass = inventory != null && inventory.HasDungeonItem(world.name, compassItemKey);
+            bool hasMap = inventory != null && inventory.HasDungeonItem(world.Id, mapItemKey);
+            bool hasCompass = inventory != null && inventory.HasDungeonItem(world.Id, compassItemKey);
 
             for (int x = 0; x < world.width; x++)
             {
@@ -78,7 +79,7 @@ namespace Devlander.RelicEngine
                         continue;
                     }
 
-                    bool visited = inventory != null && inventory.IsRoomVisited(world.name, x, y);
+                    bool visited = inventory != null && inventory.IsRoomVisited(world.Id, x, y);
                     var markers = probeMarkers != null ? probeMarkers(world, room, x, y) : DungeonRoomMarkers.None;
                     if (x == world.start.x && y == world.start.y)
                     {
@@ -144,6 +145,7 @@ namespace Devlander.RelicEngine
     }
 
     // Item counts, story flags, visited rooms and per-world ("dungeon") counters. A count above one is a tier (gloves:2) or a stack (key:3).
+    // The world strings are world ids (WorldDefBase.Id).
     public class Inventory
     {
         public const int NoItem = 0;
@@ -184,7 +186,7 @@ namespace Devlander.RelicEngine
 
         public IEnumerable<KeyValuePair<int, int>> All => counts;
 
-        // Dungeon items (keys, maps, compasses...), per world: "<world>|<item name>" -> count. Item names are strings so saves stay readable.
+        // Dungeon items (keys, maps, compasses...), per world: "<world id>|<item name>" -> count. Item names are strings so saves stay readable.
         public int InDungeon(string world, string item) => dungeon.TryGetValue(world + "|" + item, out var n) ? n : 0;
 
         public bool HasDungeonItem(string world, string item) =>
@@ -204,7 +206,7 @@ namespace Devlander.RelicEngine
 
         public IEnumerable<KeyValuePair<string, int>> DungeonEntries => dungeon;
 
-        // From a save: "<world>|<item>" with its count.
+        // From a save: "<world id>|<item>" with its count.
         public void SetDungeonEntry(string key, int count)
         {
             dungeon[key] = count;
@@ -234,7 +236,7 @@ namespace Devlander.RelicEngine
 
         public IEnumerable<string> VisitedEntries => visited;
 
-        // From a save: "<world>|<x>,<y>".
+        // From a save: "<world id>|<x>,<y>".
         public void AddVisitedEntry(string key)
         {
             if (!string.IsNullOrEmpty(key)) visited.Add(key);
@@ -246,6 +248,72 @@ namespace Devlander.RelicEngine
             Flags.Clear();
             dungeon.Clear();
             visited.Clear();
+        }
+
+        // Writes the items, flags, per-world counters and visited rooms into a save, replacing what the save held for them.
+        // Counts of zero are left out. The save's other fields (done ids, room, stairs) are untouched.
+        public void CaptureState(AdventureSaveState state)
+        {
+            if (state == null) throw new ArgumentNullException(nameof(state));
+            state.items = new List<SavedItem>();
+            foreach (var pair in counts)
+            {
+                if (pair.Value > 0) state.items.Add(new SavedItem { item = pair.Key, count = pair.Value });
+            }
+
+            state.flags = new List<string>(Flags);
+            state.dungeon = new List<string>();
+            foreach (var pair in dungeon)
+            {
+                if (pair.Value > 0) state.dungeon.Add($"{pair.Key}={pair.Value}");
+            }
+
+            state.visited = new List<string>(visited);
+        }
+
+        // A new save holding this inventory.
+        public AdventureSaveState CaptureState()
+        {
+            var state = new AdventureSaveState();
+            CaptureState(state);
+            return state;
+        }
+
+        // Replaces this inventory's contents with what a save holds. Counts are capped by the catalog as Add caps them,
+        // and per-world entries that don't parse ("<world id>|<item>=<count>") are skipped.
+        public void RestoreState(AdventureSaveState state)
+        {
+            if (state == null) throw new ArgumentNullException(nameof(state));
+            Clear();
+            if (state.items != null)
+            {
+                foreach (var saved in state.items)
+                {
+                    if (saved != null && saved.count > 0) Add(saved.item, saved.count);
+                }
+            }
+
+            if (state.flags != null)
+            {
+                foreach (var flag in state.flags)
+                {
+                    if (!string.IsNullOrEmpty(flag)) Flags.Add(flag);
+                }
+            }
+
+            if (state.dungeon != null)
+            {
+                foreach (var entry in state.dungeon)
+                {
+                    int eq = entry != null ? entry.LastIndexOf('=') : -1;
+                    if (eq > 0 && int.TryParse(entry.Substring(eq + 1), out int count)) SetDungeonEntry(entry.Substring(0, eq), count);
+                }
+            }
+
+            if (state.visited != null)
+            {
+                foreach (var entry in state.visited) AddVisitedEntry(entry);
+            }
         }
 
         public Inventory Clone()

@@ -43,7 +43,7 @@ namespace Devlander.RelicEngine
         }
 
         // A save reference to a spot in this room (local is relative to Center).
-        public RoomRef ToRef(Vector3 local) => new RoomRef(World.name, Cell, local);
+        public RoomRef ToRef(Vector3 local) => new RoomRef(World.Id, Cell, local);
 
         public override string ToString() => $"{World.name}/{Def.name} ({Cell.x},{Cell.y})";
     }
@@ -73,8 +73,10 @@ namespace Devlander.RelicEngine
     // go back there. The way back up always leads out of the current world: entering another world any other way, such
     // as a warp, forgets the flights of stairs that no longer apply.
     //
-    // Geometry comes from RoomGrid.Current, so set it before Build. Rooms lie on its plane (XZ, or XY); each world's start room is
-    // centred on that world's origin (see RoomSessionSettings.WorldOffset).
+    // Geometry comes from each world's grid (WorldDefBase.Grid: its own, or RoomGrid.Current), so set RoomGrid.Current before
+    // Build. Rooms lie on its plane (XZ, or XY); each world's start room is centred on that world's origin (see
+    // RoomSessionSettings.WorldOffset). While the session builds a room, enters it and raises RoomEntered, RoomGrid.Current
+    // is that room's world's grid; elsewhere, read CurrentGrid.
     public sealed class RoomSession
     {
         readonly IRoomFactory factory;
@@ -105,6 +107,9 @@ namespace Devlander.RelicEngine
         public RoomInstance Leaving { get; private set; }
 
         public bool Transitioning => Leaving != null;
+
+        // The grid of the current room's world (RoomGrid.Current before any room is entered).
+        public RoomGrid CurrentGrid => Current != null ? Current.World.Grid : RoomGrid.Current;
 
         // Where the actor arrived in the current room, relative to its centre: worth saving, and a fair retry spot.
         public Vector3 EntryLocal { get; private set; }
@@ -146,7 +151,6 @@ namespace Devlander.RelicEngine
         {
             if (toBuild == null) throw new ArgumentNullException(nameof(toBuild));
             Clear();
-            var grid = RoomGrid.Current;
             foreach (var world in toBuild)
             {
                 if (world == null || rooms.ContainsKey(world)) continue;
@@ -155,20 +159,24 @@ namespace Devlander.RelicEngine
                 var cells = new RoomInstance[Mathf.Max(0, world.width), Mathf.Max(0, world.height)];
                 worlds.Add(world);
                 rooms[world] = cells;
-                for (int x = 0; x < world.width; x++)
+                using (RoomGrid.Use(world.Grid))
                 {
-                    for (int y = 0; y < world.height; y++)
+                    var grid = RoomGrid.Current;
+                    for (int x = 0; x < world.width; x++)
                     {
-                        var def = world.GetRoom(x, y);
-                        if (def == null) continue;
+                        for (int y = 0; y < world.height; y++)
+                        {
+                            var def = world.GetRoom(x, y);
+                            if (def == null) continue;
 
-                        var center = origin + grid.OnPlane((x - world.start.x) * grid.RoomWidth, (y - world.start.y) * grid.RoomDepth);
-                        var root = new GameObject($"Room {def.name}");
-                        root.transform.position = center;
-                        var room = new RoomInstance(world, def, new Vector2Int(x, y), center, root);
-                        cells[x, y] = room;
-                        factory.Build(room);
-                        root.SetActive(false);
+                            var center = origin + grid.OnPlane((x - world.start.x) * grid.RoomWidth, (y - world.start.y) * grid.RoomDepth);
+                            var root = new GameObject($"Room {def.name}");
+                            root.transform.position = center;
+                            var room = new RoomInstance(world, def, new Vector2Int(x, y), center, root);
+                            cells[x, y] = room;
+                            factory.Build(room);
+                            root.SetActive(false);
+                        }
                     }
                 }
             }
@@ -206,15 +214,18 @@ namespace Devlander.RelicEngine
         public Vector3 StartSpot(WorldDefBase world)
         {
             var def = world != null ? world.GetRoom(world.start.x, world.start.y) : null;
-            return def != null && Fits(def) && def.TryFindStart(out var cell) ? RoomGrid.Current.TileCenter(cell.x, cell.y) : Vector3.zero;
+            using (RoomGrid.Use(world != null ? world.Grid : null))
+            {
+                return def != null && Fits(def) && def.TryFindStart(out var cell) ? RoomGrid.Current.TileCenter(cell.x, cell.y) : Vector3.zero;
+            }
         }
 
-        // The built world with this name, or null.
-        public WorldDefBase FindWorld(string name)
+        // The built world with this id (WorldDefBase.Id, the asset name while the world's id is blank), or null.
+        public WorldDefBase FindWorld(string id)
         {
             foreach (var world in worlds)
             {
-                if (world != null && world.name == name) return world;
+                if (world != null && world.Id == id) return world;
             }
 
             return null;
@@ -250,13 +261,16 @@ namespace Devlander.RelicEngine
             if (room.Root != null) room.Root.SetActive(true);
             ForgetStairsOutside(room.World);
 
-            if (CameraRig != null)
+            using (RoomGrid.Use(room.World.Grid))
             {
-                if (slide) CameraRig.SlideTo(room.Center, room.Def.sideView);
-                else CameraRig.Snap(room.Center, room.Def.sideView);
-            }
+                if (CameraRig != null)
+                {
+                    if (slide) CameraRig.SlideTo(room.Center, room.Def.sideView);
+                    else CameraRig.Snap(room.Center, room.Def.sideView);
+                }
 
-            RoomEntered?.Invoke(previous, room);
+                RoomEntered?.Invoke(previous, room);
+            }
         }
 
         // Call every frame with the frame time: deactivates the room being left once the slide is over.
@@ -276,7 +290,7 @@ namespace Devlander.RelicEngine
             exit = default;
             if (Current == null) return false;
 
-            var grid = RoomGrid.Current;
+            var grid = Current.World.Grid;
             Vector2 local = grid.PlanePosition(position - Current.Center);   // x east, y north
             float halfW = grid.RoomWidth / 2f;
             float halfD = grid.RoomDepth / 2f;
@@ -345,7 +359,7 @@ namespace Devlander.RelicEngine
         }
 
         // Snaps to a warp point from a WarpRegistry, landing at its LandingOffset.
-        public bool WarpTo(WarpPoint point) => WarpTo(FindWorld(point.WorldName), point.GridCell, point.LandingOffset);
+        public bool WarpTo(WarpPoint point) => WarpTo(FindWorld(point.WorldId), point.GridCell, point.LandingOffset);
 
         // Snaps to a world's start room, at its player start.
         public bool WarpToStart(WorldDefBase world) => WarpTo(world, world != null ? world.start : default, StartSpot(world));
@@ -396,12 +410,18 @@ namespace Devlander.RelicEngine
         public bool TryGetTile(Vector3 position, out Vector2Int cell)
         {
             cell = default;
-            return Current != null && RoomGrid.Current.TryGetTile(position - Current.Center, out cell);
+            return Current != null && Current.World.Grid.TryGetTile(position - Current.Center, out cell);
         }
 
         // The current room's tile under a world position: a wall outside the room.
-        public char TileAt(Vector3 position) =>
-            TryGetTile(position, out var cell) && Fits(Current.Def) ? Current.Def.At(cell.x, cell.y) : RoomDefBase.Wall;
+        public char TileAt(Vector3 position)
+        {
+            if (!TryGetTile(position, out var cell)) return RoomDefBase.Wall;
+            using (RoomGrid.Use(Current.World.Grid))
+            {
+                return Fits(Current.Def) ? Current.Def.At(cell.x, cell.y) : RoomDefBase.Wall;
+            }
+        }
 
         // Drops the flights of stairs back up that can't lead out of this world. The innermost flight left must be the
         // one that came down into it. Stairs keep this true already, so this only trims after a warp to another world.

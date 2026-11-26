@@ -516,5 +516,44 @@ namespace Devlander.RelicEngine.Tests
             Assert.IsNull(session.Current);
             Assert.AreEqual(0, session.StairsDepth);
         }
+
+        [Test]
+        public void WorldsOfDifferentSizesBuildEnterAndExitAtTheirOwnSize()
+        {
+            var top = Layout.Room("Top", start: true, edit: tiles => tiles[5, 5] = TestRoom.Down);
+            var overworld = Layout.World("Overworld", 1, 1, top);
+            var small = new RoomGrid(6, 6, 1f);
+            TestRoom west, east;
+            using (RoomGrid.Use(small))
+            {
+                west = Layout.Room("West", new[] { East }, start: true);
+                east = Layout.Room("East", new[] { West });
+            }
+
+            var cave = Layout.World("Cave", 2, 1, west, east);
+            cave.SetGrid(small);
+            top.stairsTo = cave;
+            session.Build(overworld);
+
+            var caveEast = session.GetRoom(cave, new Vector2Int(1, 0));
+            AssertNear(new Vector3(6f, 0f, 1000f), caveEast.Center, "the cave's rooms sit one 6-unit room apart");
+            Assert.AreSame(RoomGrid.Default, session.CurrentGrid, "before any room, the game's grid");
+
+            session.Enter(session.StartRoom(overworld), Vector3.zero, slide: false);
+            Assert.AreSame(RoomGrid.Default, session.CurrentGrid);
+            RoomGrid seenInHandler = null;
+            session.RoomEntered += (previous, next) => seenInHandler = RoomGrid.Current;
+            Assert.IsTrue(session.TakeStairsDown(Vector3.zero));
+            Assert.AreSame(small, session.CurrentGrid);
+            Assert.AreSame(small, seenInHandler, "RoomEntered runs at the entered room's grid");
+            Assert.AreSame(RoomGrid.Default, RoomGrid.Current, "and the game's grid is back afterwards");
+            AssertNear(small.TileCenter(2, 2), session.EntryLocal, "the cave's start tile, at its size");
+            Assert.AreEqual(RoomDefBase.Start, session.TileAt(session.Current.Center + small.TileCenter(2, 2)));
+
+            Assert.IsFalse(session.TryFindExit(session.Current.Center + new Vector3(2.9f, 0f, 0f), out _), "still inside a 6-unit room");
+            Assert.IsTrue(session.TryFindExit(session.Current.Center + new Vector3(3.1f, 0f, -0.5f), out var exit));
+            Assert.AreSame(caveEast, exit.Room);
+            AssertNear(new Vector3(-3f + session.Settings.EntryInset, 0f, -0.5f), exit.Entry, "arriving inside the next cave room's west edge");
+        }
     }
 }

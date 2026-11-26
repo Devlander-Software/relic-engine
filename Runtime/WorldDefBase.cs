@@ -16,6 +16,71 @@ namespace Devlander.RelicEngine
         public bool indoor;
         [Tooltip("A game-defined theme name for colours and light.")]
         public string theme = "";
+        [Tooltip("The id saves use for this world: visited rooms, dungeon counters, saved spots, warp and Persistent ids. " +
+                 "Blank uses the asset name. To rename the asset without breaking saves, first set this to the current name.")]
+        public string id = "";
+
+        // The id save keys use: id, or the asset name when id is blank. Linked worlds need different ids.
+        public string Id => string.IsNullOrWhiteSpace(id) ? name : id.Trim();
+
+        [Tooltip("Give this world rooms of their own size. Off: its rooms use the game's grid (RoomGrid.Current).")]
+        public bool ownGrid;
+        [Tooltip("With Own Grid: tiles across (x) and deep (y), each even and at least 4.")]
+        public Vector2Int gridTiles = new Vector2Int(10, 8);
+        [Tooltip("With Own Grid: the size of a tile in world units.")]
+        public float gridTileSize = 1.5f;
+
+        [System.NonSerialized] RoomGrid ownGridCache;
+
+        // The grid this world's rooms use: its own (on the game's plane) when ownGrid is set, otherwise the game's grid,
+        // RoomGrid.Default. The engine reads a world's rooms inside RoomGrid.Use(world.Grid); do the same in your own code.
+        // An own grid RoomGrid can't take falls back to the game's grid, and Validate reports it.
+        public RoomGrid Grid => ownGrid && TryGetOwnGrid(out var grid, out _) ? grid : RoomGrid.Default;
+
+        // For a world made in code: gives it rooms of this size, or the game's grid again with null. The grid must lie on the
+        // game's plane.
+        public void SetGrid(RoomGrid grid)
+        {
+            if (grid == null)
+            {
+                ownGrid = false;
+                return;
+            }
+
+            if (grid.Plane != RoomGrid.Default.Plane)
+            {
+                throw new System.ArgumentException($"a world's grid must lie on the game's plane ({RoomGrid.Default.Plane})", nameof(grid));
+            }
+
+            ownGrid = true;
+            gridTiles = new Vector2Int(grid.Cols, grid.Rows);
+            gridTileSize = grid.TileSize;
+            ownGridCache = grid;
+        }
+
+        // This world's own grid from gridTiles and gridTileSize, or why RoomGrid can't take them.
+        public bool TryGetOwnGrid(out RoomGrid grid, out string error)
+        {
+            var plane = RoomGrid.Default.Plane;
+            var cached = ownGridCache;
+            if (cached != null && cached.Cols == gridTiles.x && cached.Rows == gridTiles.y && cached.TileSize == gridTileSize && cached.Plane == plane)
+            {
+                grid = cached;
+                error = null;
+                return true;
+            }
+
+            if (gridTiles.x < 4 || gridTiles.y < 4 || gridTiles.x % 2 != 0 || gridTiles.y % 2 != 0 || gridTileSize <= 0f)
+            {
+                grid = null;
+                error = $"its own grid needs even sizes of at least 4 and a positive tile size (has {gridTiles.x} x {gridTiles.y}, tile {gridTileSize})";
+                return false;
+            }
+
+            ownGridCache = grid = new RoomGrid(gridTiles.x, gridTiles.y, gridTileSize, plane);
+            error = null;
+            return true;
+        }
 
         // This world and every world its stairs lead to, transitively; this one first.
         public List<WorldDefBase> LinkedWorlds()
@@ -51,7 +116,18 @@ namespace Devlander.RelicEngine
             _ => Vector2Int.down,
         };
 
+        // Problems with the world, its rooms (at this world's grid) and their doorways.
         public List<string> Validate()
+        {
+            using (RoomGrid.Use(Grid))
+            {
+                var errors = ValidateRooms();
+                if (ownGrid && !TryGetOwnGrid(out _, out var gridError)) errors.Insert(0, gridError);
+                return errors;
+            }
+        }
+
+        List<string> ValidateRooms()
         {
             var errors = new List<string>();
             if (rooms == null || rooms.Length != width * height)

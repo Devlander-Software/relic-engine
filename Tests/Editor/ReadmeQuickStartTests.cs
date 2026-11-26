@@ -94,7 +94,9 @@ namespace Devlander.RelicEngine.Tests.ReadmeQuickStart
                 foreach (var type in assembly.GetExportedTypes())
                 {
                     string name = type.IsNested ? $"{type.DeclaringType.Name}.{type.Name}" : type.Name;
-                    if (!readme.Contains($"`{name}`")) missing.Add(name);
+                    int arity = name.IndexOf('`');   // a generic type is written with its parameters: `SaveMigrator<T>`
+                    bool listed = arity < 0 ? readme.Contains($"`{name}`") : readme.Contains($"`{name.Substring(0, arity)}<");
+                    if (!listed) missing.Add(name);
                 }
             }
 

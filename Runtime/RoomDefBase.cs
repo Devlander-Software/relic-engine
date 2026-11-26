@@ -20,7 +20,7 @@ namespace Devlander.RelicEngine
         public enum Side { West, East, North, South }
 
         [Tooltip("North row first, one character per tile. . floor  # wall  P player start  L locked door  B boss door  " +
-                 "S shutter (doorways only)  = ladder (side-view). Games add their own characters.")]
+                 "S shutter (doorways only)  = ladder (side-view). The game's own tiles are listed in the Tile legend below.")]
         public string[] rows = new string[RoomGrid.Current.Rows];
 
         [Tooltip("Where this room's stairs (a game-defined tile) lead: that world's start room.")]
@@ -28,6 +28,13 @@ namespace Devlander.RelicEngine
 
         [Tooltip("Side-view 2D passage: gravity pulls south (-Z), ladders (=) climb north/south, and camera views straight down.")]
         public bool sideView;
+
+        [Tooltip("The id saves use for this room within its world: warp and Persistent ids. Blank uses the asset name. " +
+                 "To rename the asset without breaking saves, first set this to the current name.")]
+        public string id = "";
+
+        // The id save keys use: id, or the asset name when id is blank. The rooms of one world need different ids.
+        public string Id => string.IsNullOrWhiteSpace(id) ? name : id.Trim();
 
         // The characters this game's rooms may use.
         protected abstract TileSet Tiles { get; }

@@ -43,7 +43,9 @@ namespace Devlander.RelicEngine.Editor
             List<string> errors,
             List<DoorwayMismatch> doorwayMismatches,
             Dictionary<Vector2Int, List<string>> roomErrors,
-            HashSet<Vector2Int> mismatchCells)
+            HashSet<Vector2Int> mismatchCells,
+            List<string> idProblems = null,
+            HashSet<Vector2Int> idProblemCells = null)
         {
             World = world;
             RoomCount = roomCount;
@@ -52,6 +54,8 @@ namespace Devlander.RelicEngine.Editor
             DoorwayMismatches = doorwayMismatches;
             RoomErrors = roomErrors;
             MismatchCells = mismatchCells;
+            IdProblems = idProblems ?? new List<string>();
+            IdProblemCells = idProblemCells ?? new HashSet<Vector2Int>();
         }
 
         public WorldDefBase World { get; }
@@ -61,13 +65,17 @@ namespace Devlander.RelicEngine.Editor
         public List<DoorwayMismatch> DoorwayMismatches { get; }
         public Dictionary<Vector2Int, List<string>> RoomErrors { get; }
         public HashSet<Vector2Int> MismatchCells { get; }
+        // Save-key problems (WorldValidationUtility.CheckIds); they are in Errors too.
+        public List<string> IdProblems { get; }
+        // Cells whose room has a duplicate or unusable id.
+        public HashSet<Vector2Int> IdProblemCells { get; }
         public bool IsValid => Errors.Count == 0;
 
         public bool IsRoomLayoutValid(Vector2Int cell) =>
             RoomErrors.TryGetValue(cell, out var list) && list.Count == 0;
 
         public bool HasCellProblem(Vector2Int cell) =>
-            (RoomErrors.TryGetValue(cell, out var list) && list.Count > 0) || MismatchCells.Contains(cell);
+            (RoomErrors.TryGetValue(cell, out var list) && list.Count > 0) || MismatchCells.Contains(cell) || IdProblemCells.Contains(cell);
     }
 
     /// <summary>
@@ -82,7 +90,18 @@ namespace Devlander.RelicEngine.Editor
             return room.TryGetDoor(side, out char door) ? $"door '{door}'" : "open";
         }
 
+        // A world's problems, with its rooms read at the world's grid (WorldDefBase.Grid).
         public static WorldValidationReport Analyze(WorldDefBase world)
+        {
+            using (RoomGrid.Use(world != null ? world.Grid : null))
+            {
+                var report = AnalyzeAtGrid(world);
+                if (world != null && world.ownGrid && !world.TryGetOwnGrid(out _, out var gridError)) report.Errors.Insert(0, gridError);
+                return report;
+            }
+        }
+
+        static WorldValidationReport AnalyzeAtGrid(WorldDefBase world)
         {
             var errors = new List<string>();
             var mismatches = new List<DoorwayMismatch>();
@@ -178,7 +197,78 @@ namespace Devlander.RelicEngine.Editor
                 errors.Add($"start room {startRoom.name} has no player start (P)");
             }
 
-            return new WorldValidationReport(world, roomCount, startProblem, errors, mismatches, roomErrorsMap, mismatchCells);
+            var idCells = new HashSet<Vector2Int>();
+            var idProblems = CheckIds(world, idCells);
+            errors.AddRange(idProblems);
+            return new WorldValidationReport(world, roomCount, startProblem, errors, mismatches, roomErrorsMap, mismatchCells, idProblems, idCells);
+        }
+
+        /// <summary>
+        /// Checks the ids that save keys are built from (<see cref="WorldDefBase.Id"/> and <see cref="RoomDefBase.Id"/>):
+        /// two rooms of the world, or two linked worlds, with the same id would share saved state, and an id must not be
+        /// empty or contain the separators keys use ('|' and '/'). Returns one message per problem; cells, if given,
+        /// receives the grid cells of rooms with a problem.
+        /// </summary>
+        public static List<string> CheckIds(WorldDefBase world, HashSet<Vector2Int> cells = null)
+        {
+            var problems = new List<string>();
+            if (world == null) return problems;
+
+            string worldId = world.Id;
+            CheckIdText(problems, "the world", worldId);
+            foreach (var other in world.LinkedWorlds())
+            {
+                if (other != null && other != world && other.Id == worldId)
+                {
+                    problems.Add($"world id '{worldId}' is also the id of linked world {other.name}; their saved state would mix");
+                }
+            }
+
+            if (!world.RoomsMatchSize) return problems;
+
+            var firstCell = new Dictionary<string, Vector2Int>();
+            for (int y = 0; y < world.height; y++)
+            {
+                for (int x = 0; x < world.width; x++)
+                {
+                    var room = world.GetRoom(x, y);
+                    if (room == null) continue;
+
+                    var cell = new Vector2Int(x, y);
+                    string roomId = room.Id;
+                    if (CheckIdText(problems, $"{room.name} ({x},{y})", roomId)) cells?.Add(cell);
+                    if (firstCell.TryGetValue(roomId, out var first))
+                    {
+                        var firstRoom = world.GetRoom(first.x, first.y);
+                        problems.Add($"{room.name} ({x},{y}) has the same room id '{roomId}' as {firstRoom.name} ({first.x},{first.y}); their saved state would mix");
+                        cells?.Add(cell);
+                        cells?.Add(first);
+                    }
+                    else
+                    {
+                        firstCell[roomId] = cell;
+                    }
+                }
+            }
+
+            return problems;
+        }
+
+        static bool CheckIdText(List<string> problems, string what, string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                problems.Add($"{what} has no id or name; save keys need one");
+                return true;
+            }
+
+            if (id.IndexOf('|') >= 0 || id.IndexOf('/') >= 0)
+            {
+                problems.Add($"{what}: id '{id}' contains '|' or '/', which save keys use as separators");
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -217,6 +307,7 @@ namespace Devlander.RelicEngine.Editor
             DrawDefaultInspector();
 
             var world = (WorldDefBase)target;
+            using var scope = RoomGrid.Use(world.Grid);   // the cells' doorway summaries read the rooms at the world's size
             var report = WorldValidationUtility.Analyze(world);
 
             EditorGUILayout.Space();
@@ -256,6 +347,9 @@ namespace Devlander.RelicEngine.Editor
             };
 
             EditorGUILayout.LabelField($"World Grid ({world.width}x{world.height}, North ↑)", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(string.IsNullOrWhiteSpace(world.id) ? $"Save id: {world.Id} (the asset name)" : $"Save id: {world.Id}", EditorStyles.miniLabel);
+            var roomGrid = world.Grid;
+            EditorGUILayout.LabelField($"Rooms: {roomGrid.Cols} x {roomGrid.Rows} tiles of {roomGrid.TileSize:0.##} ({(roomGrid != RoomGrid.Default ? "its own grid" : "the game's grid")})", EditorStyles.miniLabel);
 
             Color prevBg = GUI.backgroundColor;
             for (int y = world.height - 1; y >= 0; y--)
@@ -333,6 +427,7 @@ namespace Devlander.RelicEngine.Editor
         static string BuildCellTooltip(RoomDefBase room, Vector2Int cell, bool isStart, bool hasProblem, WorldValidationReport report)
         {
             var lines = new List<string> { $"{room.name} ({cell.x},{cell.y})" };
+            lines.Add(string.IsNullOrWhiteSpace(room.id) ? $"Save id: {room.Id} (the asset name)" : $"Save id: {room.Id}");
             if (isStart) lines.Add("Start room");
             if (room.stairsTo != null) lines.Add($"Stairs -> {room.stairsTo.name}");
 
@@ -348,6 +443,11 @@ namespace Devlander.RelicEngine.Editor
                 {
                     lines.Add("Mismatch: " + mismatch.Message);
                 }
+            }
+
+            if (report.IdProblemCells.Contains(cell))
+            {
+                lines.Add("Save id problem: another room has the same id, or the id can't be used (see the errors below)");
             }
 
             if (!hasProblem) lines.Add("Click to select room asset.");

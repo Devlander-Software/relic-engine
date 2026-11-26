@@ -3,17 +3,31 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // The standard categories of damage an actor or projectile can deal to obstacles and combat entities.
-    public enum DamageKind
+    // A kind of damage an actor or projectile deals to obstacles and enemies. The engine defines one, Throw, which
+    // ThrownObstacleBase deals when a thrown object lands. A game defines its own, usually as static readonly fields:
+    //     public static readonly DamageKind Sword = new DamageKind(0, "Sword");
+    // Kinds are equal when their ids are; ids from 0 up are the game's, and Throw's is -1. default(DamageKind) has id 0,
+    // so a game's first kind is what an unset value means.
+    public readonly struct DamageKind : IEquatable<DamageKind>
     {
-        Sword,
-        Blast,
-        Throw,
-        Arrow,
-        Disc,
-        Fire,
-        Dash,
-        Beam
+        public DamageKind(int id, string name)
+        {
+            Id = id;
+            Name = name;
+        }
+
+        public int Id { get; }
+        public string Name { get; }
+
+        // A thrown object hitting something (ThrownObstacleBase).
+        public static readonly DamageKind Throw = new DamageKind(-1, "Throw");
+
+        public bool Equals(DamageKind other) => Id == other.Id;
+        public override bool Equals(object obj) => obj is DamageKind other && Equals(other);
+        public override int GetHashCode() => Id;
+        public static bool operator ==(DamageKind a, DamageKind b) => a.Id == b.Id;
+        public static bool operator !=(DamageKind a, DamageKind b) => a.Id != b.Id;
+        public override string ToString() => string.IsNullOrEmpty(Name) ? $"damage {Id}" : Name;
     }
 
     // An obstacle or entity in the world that can be lifted, held above an actor's head, and thrown.

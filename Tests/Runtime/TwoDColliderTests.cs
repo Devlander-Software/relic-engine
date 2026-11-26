@@ -24,7 +24,7 @@ namespace Devlander.RelicEngine.Tests
         {
             public int Shattered;
             public override bool Liftable => true;
-            public override bool BreaksFrom(DamageKind damage) => damage == DamageKind.Sword;
+            public override bool BreaksFrom(DamageKind damage) => damage == TestDamage.Sword;
             protected override void OnShatter() => Shattered++;
         }
 
@@ -100,8 +100,8 @@ namespace Devlander.RelicEngine.Tests
             go.AddComponent<BoxCollider2D>();
             var pot = go.AddComponent<Pot>();
 
-            Assert.IsFalse(pot.Hit(DamageKind.Blast));
-            Assert.IsTrue(pot.Hit(DamageKind.Sword));
+            Assert.IsFalse(pot.Hit(TestDamage.Blast));
+            Assert.IsTrue(pot.Hit(TestDamage.Sword));
             Assert.AreEqual(1, pot.Shattered);
             yield return null;
             Assert.IsTrue(pot == null, "a broken pot is removed");

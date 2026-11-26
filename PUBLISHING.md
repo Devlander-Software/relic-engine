@@ -10,13 +10,16 @@ item below is done.
 - [x] **Real URLs.** `package.json` (`documentationUrl`, `changelogUrl`, `licensesUrl`, `repository.url`) and the README
       point at `github.com/Devlander-Software/relic-engine`; no `example.invalid` placeholders are left.
 - [ ] **No private data or game-specific names.** Search the package for machine paths, usernames, tokens and internal
-      hostnames (none found on 2026-11-25), and for game-specific names: `DamageKind` still names one game's tools, and a
-      test comment and some changelog entries mention Relic Hollow.
+      hostnames (none found on 2026-11-25), and for game-specific names: `DamageKind` no longer names one game's tools
+      (L4), but a test comment and some changelog entries mention Relic Hollow.
 - [x] **Documentation accurate.** README examples compile against the released API; troubleshooting reflects real errors.
       `ReadmeQuickStartTests` runs the quick start and fails if a public type is missing from the API reference.
-- [ ] **Version and changelog finalized.** Set the release version in `package.json`, move the changelog entry out of
-      "Unreleased" with a date, tag the release.
-- [ ] **Tests green.** EditMode tests pass on the supported Unity versions.
+- [x] **Version and changelog finalized.** Set the release version in `package.json`, move the changelog entry out of
+      "Unreleased" with a date, tag the release. Done for 0.2.0 (2026-11-26): annotated tag `v0.2.0` and its GitHub
+      release. Repeat for the version that goes public.
+- [x] **Tests green.** EditMode tests pass on the supported Unity versions. 2026-11-26 on Unity 6000.5.4f1 (`package.json`
+      supports 6000.5 only), run locally: EditMode 154 passed, PlayMode 20 passed. CI hasn't run yet; check that it is green
+      before publishing.
 - [ ] **Flip the switch.** Only then remove `"private": true` from `package.json` (this is the only metadata change needed).
 
 ## Documentation while private

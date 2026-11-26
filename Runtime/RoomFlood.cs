@@ -40,9 +40,9 @@ namespace Devlander.RelicEngine
     {
         public static readonly Vector2Int[] Steps = { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down };
 
+        // Each world is flooded at its own grid (WorldDefBase.Grid), so stairs can lead between worlds of different sizes.
         public static HashSet<TileNode> Flood(WorldDefBase start, List<WorldDefBase> worlds, Inventory items, IFloodRules rules)
         {
-            var grid = RoomGrid.Current;
             var reached = new HashSet<TileNode>();
             var valid = new HashSet<RoomDefBase>();
             var locks = new Dictionary<WorldDefBase, int>();
@@ -52,11 +52,14 @@ namespace Devlander.RelicEngine
                 int doorTiles = 0;
                 if (world.RoomsMatchSize)   // a world still being set up has no rooms to reach
                 {
-                    foreach (var room in world.rooms)
+                    using (RoomGrid.Use(world.Grid))
                     {
-                        if (room == null || room.Validate().Count > 0) continue;
-                        valid.Add(room);
-                        doorTiles += room.Count(RoomDefBase.LockedDoor);
+                        foreach (var room in world.rooms)
+                        {
+                            if (room == null || room.Validate().Count > 0) continue;
+                            valid.Add(room);
+                            doorTiles += room.Count(RoomDefBase.LockedDoor);
+                        }
                     }
                 }
 
@@ -66,23 +69,42 @@ namespace Devlander.RelicEngine
             var queue = new Queue<TileNode>();
             void Enter(WorldDefBase world)
             {
-                var room = world.GetRoom(world.start.x, world.start.y);
-                if (room != null && valid.Contains(room) && room.TryFindStart(out var cell))
+                using (RoomGrid.Use(world.Grid))
                 {
-                    var node = new TileNode(world, world.start.x, world.start.y, cell.x, cell.y);
-                    if (reached.Add(node)) queue.Enqueue(node);
+                    var room = world.GetRoom(world.start.x, world.start.y);
+                    if (room != null && valid.Contains(room) && room.TryFindStart(out var cell))
+                    {
+                        var node = new TileNode(world, world.start.x, world.start.y, cell.x, cell.y);
+                        if (reached.Add(node)) queue.Enqueue(node);
+                    }
                 }
             }
 
             if (start != null) Enter(start);
+            Action<WorldDefBase> enter = Enter;
             while (queue.Count > 0)
             {
                 var n = queue.Dequeue();
+                using (RoomGrid.Use(n.World.Grid))
+                {
+                    FloodFrom(n, valid, locks, items, rules, reached, queue, enter);
+                }
+            }
+
+            return reached;
+        }
+
+        // One reached tile's neighbours, at its world's grid (the caller's scope).
+        static void FloodFrom(TileNode n, HashSet<RoomDefBase> valid, Dictionary<WorldDefBase, int> locks, Inventory items, IFloodRules rules,
+            HashSet<TileNode> reached, Queue<TileNode> queue, Action<WorldDefBase> enter)
+        {
+            var grid = RoomGrid.Current;
+            {
                 var here = n.World.GetRoom(n.X, n.Y);
                 char standing = here.At(n.C, n.R);
                 if (rules.IsStairs(standing) && here.stairsTo != null)
                 {
-                    Enter(here.stairsTo);
+                    enter(here.stairsTo);
                 }
 
                 foreach (var landing in rules.ExtraMoves(n, here, items))
@@ -93,7 +115,7 @@ namespace Devlander.RelicEngine
                 if (here.sideView)
                 {
                     FloodSideView(n, here, grid, valid, locks, items, rules, reached, queue);
-                    continue;
+                    return;
                 }
 
                 foreach (var step in Steps)
@@ -145,8 +167,6 @@ namespace Devlander.RelicEngine
                     }
                 }
             }
-
-            return reached;
         }
 
         public static bool InRoom(int c, int r) => c >= 0 && r >= 0 && c < RoomGrid.Current.Cols && r < RoomGrid.Current.Rows;
@@ -250,21 +270,25 @@ namespace Devlander.RelicEngine
             }
         }
 
+        // Every tile of every valid room of a world, at the world's grid (visit runs inside its scope).
         public static void ForEachTile(WorldDefBase world, Action<TileNode, char> visit)
         {
             if (world == null) return;
-            var grid = RoomGrid.Current;
-            for (int x = 0; x < world.width; x++)
+            using (RoomGrid.Use(world.Grid))
             {
-                for (int y = 0; y < world.height; y++)
+                var grid = RoomGrid.Current;
+                for (int x = 0; x < world.width; x++)
                 {
-                    var room = world.GetRoom(x, y);
-                    if (room == null || room.Validate().Count > 0) continue;
-                    for (int c = 0; c < grid.Cols; c++)
+                    for (int y = 0; y < world.height; y++)
                     {
-                        for (int r = 0; r < grid.Rows; r++)
+                        var room = world.GetRoom(x, y);
+                        if (room == null || room.Validate().Count > 0) continue;
+                        for (int c = 0; c < grid.Cols; c++)
                         {
-                            visit(new TileNode(world, x, y, c, r), room.At(c, r));
+                            for (int r = 0; r < grid.Rows; r++)
+                            {
+                                visit(new TileNode(world, x, y, c, r), room.At(c, r));
+                            }
                         }
                     }
                 }

@@ -133,7 +133,7 @@ namespace Devlander.RelicEngine
     [Serializable]
     public class RoomRef
     {
-        public string world;
+        public string world;      // the world's id (WorldDefBase.Id)
         public int x, y;          // grid cell in that world
         public Vector3 local;     // position inside the room
 

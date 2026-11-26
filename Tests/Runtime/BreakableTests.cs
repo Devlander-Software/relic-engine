@@ -13,7 +13,7 @@ namespace Devlander.RelicEngine.Tests
             public int Shattered;
             public Vector3 ShatteredAt;
 
-            public override bool BreaksFrom(DamageKind damage) => damage == DamageKind.Sword || damage == DamageKind.Throw;
+            public override bool BreaksFrom(DamageKind damage) => damage == TestDamage.Sword || damage == DamageKind.Throw;
 
             protected override void OnShatter()
             {
@@ -79,9 +79,9 @@ namespace Devlander.RelicEngine.Tests
             var pot = go.AddComponent<Pot>();
             Persistent.Add(go, "W/A/1,1");
 
-            Assert.IsFalse(pot.Hit(DamageKind.Blast));
+            Assert.IsFalse(pot.Hit(TestDamage.Blast));
             Assert.AreEqual(0, pot.Shattered);
-            Assert.IsTrue(pot.Hit(DamageKind.Sword));
+            Assert.IsTrue(pot.Hit(TestDamage.Sword));
             Assert.AreEqual(1, pot.Shattered);
             Assert.IsTrue(persistence.Done.Contains("W/A/1,1"));
 

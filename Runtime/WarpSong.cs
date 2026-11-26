@@ -35,23 +35,27 @@ namespace Devlander.RelicEngine
     {
         public readonly string Id;
         public readonly string DisplayName;
-        public readonly string WorldName;
+        public readonly string WorldId;      // the world's WorldDefBase.Id
         public readonly Vector2Int GridCell;
         public readonly Vector2Int TileCell;
         public readonly Vector3 LandingOffset;
 
-        public WarpPoint(string id, string displayName, string worldName, Vector2Int gridCell, Vector2Int tileCell, Vector3 landingOffset)
+        public WarpPoint(string id, string displayName, string worldId, Vector2Int gridCell, Vector2Int tileCell, Vector3 landingOffset)
         {
             Id = id;
             DisplayName = displayName;
-            WorldName = worldName;
+            WorldId = worldId;
             GridCell = gridCell;
             TileCell = tileCell;
             LandingOffset = landingOffset;
         }
 
-        public static string MakeId(string worldName, string roomName, int col, int row) =>
-            $"{worldName}/{roomName}/{col},{row}";
+        [Obsolete("Use WorldId. It holds the world's WorldDefBase.Id, which is the asset name only while the world's id is blank.")]
+        public string WorldName => WorldId;
+
+        // "<world id>/<room id>/<col>,<row>".
+        public static string MakeId(string worldId, string roomId, int col, int row) =>
+            $"{worldId}/{roomId}/{col},{row}";
 
         public bool Equals(WarpPoint other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
         public override bool Equals(object obj) => obj is WarpPoint other && Equals(other);
@@ -116,11 +120,12 @@ namespace Devlander.RelicEngine
             Func<RoomDefBase, int, int, Vector3> landingOffsetSelector)
         {
             if (worlds == null) return 0;
-            var grid = RoomGrid.Current;
             int added = 0;
             foreach (var world in worlds)
             {
                 if (world == null) continue;
+                using var scope = RoomGrid.Use(world.Grid);
+                var grid = RoomGrid.Current;
                 for (int x = 0; x < world.width; x++)
                 {
                     for (int y = 0; y < world.height; y++)
@@ -132,9 +137,9 @@ namespace Devlander.RelicEngine
                             for (int r = 0; r < grid.Rows; r++)
                             {
                                 if (room.At(c, r) != warpTile) continue;
-                                string id = WarpPoint.MakeId(world.name, room.name, c, r);
+                                string id = WarpPoint.MakeId(world.Id, room.Id, c, r);
                                 Vector3 landing = landingOffsetSelector != null ? landingOffsetSelector(room, c, r) : Vector3.zero;
-                                Register(new WarpPoint(id, room.name, world.name, new Vector2Int(x, y), new Vector2Int(c, r), landing));
+                                Register(new WarpPoint(id, room.name, world.Id, new Vector2Int(x, y), new Vector2Int(c, r), landing));
                                 added++;
                             }
                         }
@@ -147,14 +152,14 @@ namespace Devlander.RelicEngine
 
         public bool Discover(string id) => !string.IsNullOrEmpty(id) && discovered.Add(id);
 
-        public int DiscoverInRoom(string worldName, int gridX, int gridY)
+        public int DiscoverInRoom(string worldId, int gridX, int gridY)
         {
-            if (string.IsNullOrEmpty(worldName)) return 0;
+            if (string.IsNullOrEmpty(worldId)) return 0;
             int newly = 0;
             for (int i = 0; i < points.Count; i++)
             {
                 var p = points[i];
-                if (p.WorldName == worldName && p.GridCell.x == gridX && p.GridCell.y == gridY && discovered.Add(p.Id))
+                if (p.WorldId == worldId && p.GridCell.x == gridX && p.GridCell.y == gridY && discovered.Add(p.Id))
                 {
                     newly++;
                 }
@@ -177,12 +182,12 @@ namespace Devlander.RelicEngine
             return false;
         }
 
-        public bool TryGetInRoom(string worldName, int gridX, int gridY, out WarpPoint point)
+        public bool TryGetInRoom(string worldId, int gridX, int gridY, out WarpPoint point)
         {
             for (int i = 0; i < points.Count; i++)
             {
                 var p = points[i];
-                if (p.WorldName == worldName && p.GridCell.x == gridX && p.GridCell.y == gridY)
+                if (p.WorldId == worldId && p.GridCell.x == gridX && p.GridCell.y == gridY)
                 {
                     point = p;
                     return true;
@@ -205,7 +210,7 @@ namespace Devlander.RelicEngine
         }
 
         // Cycles to the next discovered warp point after the current room, or returns the first discovered point if outside a warp room.
-        public bool TryGetNextDiscovered(string currentWorldName, Vector2Int currentGridCell, out WarpPoint next)
+        public bool TryGetNextDiscovered(string currentWorldId, Vector2Int currentGridCell, out WarpPoint next)
         {
             var list = GetDiscovered();
             if (list.Count == 0)
@@ -216,7 +221,7 @@ namespace Devlander.RelicEngine
 
             for (int i = 0; i < list.Count; i++)
             {
-                if (list[i].WorldName == currentWorldName && list[i].GridCell == currentGridCell)
+                if (list[i].WorldId == currentWorldId && list[i].GridCell == currentGridCell)
                 {
                     next = list[(i + 1) % list.Count];
                     return true;

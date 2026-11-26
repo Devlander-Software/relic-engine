@@ -18,7 +18,7 @@ and rules stay in your game.
 - **Conditions**: `ConditionEvaluator` parses `&`, `|`, `!`, parentheses, `item:N` counts, `f.flag` story flags and named verbs
   you define (`cut = "sword | gloves"`).
 - **Inventory and saves**: integer-keyed `Inventory` (you supply an `IItemCatalog`), `SaveFile` for crash-safe JSON saves,
-  `Persistent` markers for "this chest stays open".
+  a versioned save model (`AdventureSaveState`, `SaveMigrator<T>`), and `Persistent` markers for "this chest stays open".
 - **Doors and puzzles**: locked, boss and shutter doors behind `IDoorHost`, so your game decides what a key is. Shutters
   can wait for the room's puzzles (`IRoomRequirement`: torches, switches), and there are anchor posts for a grappling hook.
 - **Things to use**: chests, shop counters, talking signs and reward altars as base classes (`LootContainerBase`,
@@ -210,19 +210,41 @@ The first five use cases below each name the sample file that shows them.
   door in the world (`lockedDoors`). See `MinimalAdventureBootstrap` and `MinimalFloodRules`.
 - Add your own tiles: list them in your room class's `TileSet` with what it takes to walk through them (`null` for solid).
   The sample's chests, `K` and `T`, are solid, so the flood walks around them. See `MinimalRoom`.
+- Paint a room: select the room asset, open Paint in its inspector, pick a tile from the palette (each tile's colour and
+  description come from your `TileSet`'s `Describe`), and click or drag on the grid. Right-click a cell to pick its tile.
+  Each stroke is one undo step, validation problems are outlined on the cells they name, and `rows` stays editable as
+  text.
 - Write rooms as text in code (tests, prototypes, generated levels): create rooms and worlds with
   `ScriptableObject.CreateInstance`, set `rows`, `width`, `height`, `rooms` and `start`, check them with `Validate()`, and
   destroy them when done. See `MinimalAdventureWorld.Build`.
-- Turn tiles into objects: in `IRoomFactory.Build`, place each tile at `RoomGrid.Current.TileCenter(col, row)` under
-  `room.Root`, and make one door per doorway with `RoomDefBase.TryGetDoor`. See `MinimalAdventureBootstrap`.
+- Turn tiles into objects: register a builder for each tile character in a `TileBuilderRegistry` (`Skip` the ones that
+  need nothing), then call `RoomBuildPipeline.Build(room.World, room.Def, room.Root.transform, registry, settings)` from
+  `IRoomFactory.Build`. It places each tile at `RoomGrid.Current.TileCenter` on either plane, builds one door per doorway
+  through `settings.DoorHost`, saves locked and boss doors, and hands each builder the tile's `PersistentId` for saved
+  objects. `settings.EachTile` runs for every tile first (floors). `RoomBuildPipeline.FindUnknownTiles` lets a test
+  check that every tile of every room has a builder. `MinimalAdventureBootstrap` does the same by hand.
 - Make a room's shutters wait for a puzzle: give the room objects that implement `IRoomRequirement` (or derive from
   `PuzzleTriggerBase`), and have `IDoorHost.IsShutterClosed(roomRoot)` return true while the player is in that room and
   `RoomPuzzle.AllRequirementsMet(roomRoot)` is false. Add your own checks, such as enemies left.
-- Keep a chest open after loading: give it a `Persistent` with an id unique to its tile (`Persistent.Add(go, id)`) and
-  set `Persistent.Host` to your save manager. On load, call `Restore()` on each `Persistent` your save lists as done.
-  `LootContainerBase` and the other bases mark themselves done when used.
+- Keep a chest open after loading: give it a `Persistent` with an id unique to its tile (`Persistent.Add(go, id)`, for
+  example `$"{world.Id}/{room.Id}/{col},{row}"`) and set `Persistent.Host` to your save manager. On load, call
+  `Persistent.RestoreAll(roomRoots, doneIds)`. `LootContainerBase` and the other bases mark themselves done when used.
+- Save and load an adventure: derive a `[Serializable]` class from `AdventureSaveState` for your own fields (coins,
+  health), and keep one `SaveMigrator<T>` with the format's version. To save, fill your fields, call
+  `inventory.CaptureState(save)`, set `done`, `room` and `stairsBack` (`RoomSession.CurrentRef` and `SaveStairs`), and
+  call `migrator.Save(saveFile, save)`. To load, `migrator.Load(saveFile)`, then `inventory.RestoreState(save)` and
+  `Persistent.RestoreAll`. When the format changes, raise the version and `Add` a step from the old version.
+- Rename a world or room without breaking saves: the engine's save keys (visited rooms, dungeon counters, `RoomRef`
+  and warp ids) use `WorldDefBase.Id` and `RoomDefBase.Id`, which are the asset name while the `id` field is blank. Set
+  `id` to the current name, then rename the asset. Build your own keys from `Id` as well. The world inspector reports
+  rooms of one world, or linked worlds, that share an id.
 - Change the room size: set `RoomGrid.Current = new RoomGrid(12, 10, 1f)` once at startup. Both counts must be even and
   at least 4, so each edge has two middle doorway tiles.
+- Give one world rooms of another size (a cramped cave below a wide overworld): tick Own Grid on the world and set its
+  tiles and tile size, or call `world.SetGrid(new RoomGrid(6, 6, 1f))`. Validation, flooding, `RoomSession` and
+  `RoomBuildPipeline` read each world's rooms at its own grid, and stairs can join worlds of different sizes. In your own
+  code, read a world's rooms inside `using (RoomGrid.Use(world.Grid))`, and the current room's grid from
+  `RoomSession.CurrentGrid` (`RoomEntered` already runs at the entered room's grid).
 - Use a flat camera: pass your own `CameraRigSettings` to `CameraRig.Create`.
 - Make a 2D game: set `RoomGrid.Current = new RoomGrid(16, 10, 1f, RoomPlane.XY)` before anything is built, and create
   the camera with `new CameraRigSettings { Orthographic = true }` (an `OrthographicSize` of 0 fits the room). Tiles,
@@ -245,10 +267,10 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 
 | Type | Purpose |
 |---|---|
-| `RoomGrid`, `RoomPlane` | Room size in tiles, tile size, and the plane rooms lie on (XZ for 3D, XY for 2D). `TileCenter`, `TryGetTile`, `OnPlane`, `PlanePosition` and `EdgeCenter` convert between tiles and positions; `RoomGrid.Current` is the grid in use. |
-| `TileSet` | The tile characters a room may use, and what passing each one takes (`""` always, `null` never, or a condition). |
-| `RoomDefBase`, `RoomDefBase.Side` | A room as rows of tile characters, with doorway, start-tile and layout checks. Derive it for your rooms. |
-| `WorldDefBase` | A grid of rooms with a start cell. `LinkedWorlds` follows stairs; `Validate` checks that doorways match. |
+| `RoomGrid`, `RoomGrid.Scope`, `RoomPlane` | Room size in tiles, tile size, and the plane rooms lie on (XZ for 3D, XY for 2D). `TileCenter`, `TryGetTile`, `OnPlane`, `PlanePosition` and `EdgeCenter` convert between tiles and positions. `RoomGrid.Current` is the grid in use: the game's (`Default`), or a world's own inside `using (RoomGrid.Use(world.Grid))`. |
+| `TileSet` | The tile characters a room may use, what passing each one takes (`""` always, `null` never, or a condition), and each tile's description and colour (`Describe`) for the inspector's legend and the room painter. |
+| `RoomDefBase`, `RoomDefBase.Side` | A room as rows of tile characters, with doorway, start-tile and layout checks, and the `Id` its save keys use. Derive it for your rooms. |
+| `WorldDefBase` | A grid of rooms with a start cell and the `Id` its save keys use, optionally with rooms of its own size (`ownGrid`, `SetGrid`, `Grid`). `LinkedWorlds` follows stairs; `Validate` checks that doorways match. |
 
 **Room loop**
 
@@ -259,6 +281,9 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 | `RoomInstance` | One built room: its world, data, grid cell, centre and root object. |
 | `RoomExit` | An edge crossing: the side, the room beyond and where to arrive in it. |
 | `RoomSessionSettings` | Entry inset, spacing between worlds, and the slide time used without a `CameraRig`. |
+| `RoomBuildPipeline`, `RoomBuildSettings`, `RoomBuildResult` | Builds a room under its root: one door per doorway through `Door.Create` and your `IDoorHost`, then every tile through a registry. The result lists the doors and the tiles with no builder. |
+| `TileBuilderRegistry`, `TileBuildContext` | Which code builds each tile character, and what a builder gets: world, room, root, column, row, position and persistent id. |
+| `PersistentIds` | The id formats saves use: `<world id>/<room id>/<col>,<row>` for tiles and `<world id>/<room id>/door-<side>` for doors. |
 
 **Conditions and items**
 
@@ -280,8 +305,10 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 | Type | Purpose |
 |---|---|
 | `SaveFile` | One save slot as JSON, written so a crash never loses the last good save. |
-| `RoomRef` | A saved spot: world, room cell and position in the room. |
-| `Persistent`, `IPersistenceHost`, `IPersistentRestorable` | Marks an object whose change (opened, broken, collected) is saved, and restores it on load. |
+| `AdventureSaveState`, `SavedItem` | What every adventure saves: items, flags, per-world counters, visited rooms, done ids, the room and the stairs. Derive it for your game's own fields. `Inventory.CaptureState` and `RestoreState` fill and read it. |
+| `SaveMigrator<T>` | The save format's version and the steps that bring older saves up to date. `Load` migrates as it loads, `Save` stamps the version, and a save from a newer build loads with a warning. |
+| `RoomRef` | A saved spot: world id, room cell and position in the room. |
+| `Persistent`, `IPersistenceHost`, `IPersistentRestorable` | Marks an object whose change (opened, broken, collected) is saved, and restores it on load; `Persistent.RestoreAll` restores every done one under a set of roots. |
 
 **Doors and puzzles**
 
@@ -306,7 +333,7 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 
 | Type | Purpose |
 |---|---|
-| `DamageKind`, `IDamageReceiver` | Kinds of damage, and anything that can be hit. |
+| `DamageKind`, `IDamageReceiver` | A kind of damage (an id and a name) and anything that can be hit. The engine defines only `DamageKind.Throw`; a game defines its own, such as `new DamageKind(0, "Sword")`. |
 | `IBreakableObstacle`, `BreakableObstacleBase` | Obstacles that break from chosen kinds of damage, and can be lifted (the `lift` verb), with a 3D or 2D collider. |
 | `ILiftable`, `ThrownObstacleBase` | Lifting an obstacle overhead, and its flight when thrown (3D physics only). |
 
@@ -362,9 +389,10 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 
 | Type | Purpose |
 |---|---|
-| `RoomDefBaseEditor` | The room inspector: layout preview and validation. |
+| `RoomDefBaseEditor` | The room inspector: a paintable grid (pick a tile from the palette, click or drag; right-click picks a cell's tile), the tile legend, and validation problems outlined on their cells. |
+| `RoomPainter` | The painter's operations as plain methods: `Paint`, `PaintLine`, `Line`, `Fit`, `TryGetTile` and `CellsNamedBy`. |
 | `WorldDefBaseEditor` | The world inspector: an interactive room grid with problems marked. |
-| `WorldValidationUtility`, `WorldValidationReport`, `DoorwayMismatch` | The checks behind the world inspector and **Tools > Relic Engine > Validate Selected World**. |
+| `WorldValidationUtility`, `WorldValidationReport`, `DoorwayMismatch` | The checks behind the world inspector and **Tools > Relic Engine > Validate Selected World**, including `CheckIds` for save ids that are shared or unusable. |
 
 ## Compatibility
 
@@ -387,8 +415,10 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 - **`FormatException: unknown name` from a condition**: the name is not an item key from your `IItemCatalog`, a verb in
   the vocabulary, or an `f.` flag. For `lift` or `dig`, see Verbs the engine assumes.
 - **`ArgumentException` from `new RoomGrid`**: both counts must be even and at least 4, and the tile size positive.
-- **Room "needs N rows"**: `RoomGrid.Current` differs from the room's data. Set it before assets are validated.
-- **A derived room shows "unknown tile"**: add the character to your `TileSet` legend.
+- **Room "needs N rows"**: `RoomGrid.Current` differs from the room's data. Set it before assets are validated. For a world
+  with its own grid, read its rooms inside `RoomGrid.Use(world.Grid)`.
+- **A derived room shows "unknown tile"**: add the character to your `TileSet` legend. Give it a description and colour with
+  `Describe` so the room inspector's Tile legend explains it.
 - **Rooms overlap, or the player arrives in the wrong place**: set `RoomGrid.Current` before `RoomSession.Build`. The
   session reads it for room sizes and tile positions.
 - **Stairs up do nothing after a warp**: this is by design. A warp into another world drops the stairs that no longer
@@ -398,6 +428,8 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
   one yourself.
 - **A gamepad button does nothing with the Input System**: only `JoystickButton0`-`9` (and `Joystick1Button0`-`9` and up)
   map, onto the standard layout. Buttons 10-19 have no standard meaning.
+- **A save forgets visited rooms, keys or opened chests after an asset was renamed**: the keys used the old asset name.
+  Set the world's or room's `id` to the old name.
 - **Package Manager can't resolve the git URL**: check that your Git credentials can read the private repository, and
   that the tag after `#` exists.
 

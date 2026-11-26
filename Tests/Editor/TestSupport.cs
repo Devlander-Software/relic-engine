@@ -144,7 +144,7 @@ namespace Devlander.RelicEngine.Tests
         public int PitSpan(Inventory items) => Span;
 
         public bool CanPassDoor(char door, WorldDefBase world, RoomDefBase room, Inventory items, int lockedDoors) =>
-            door == RoomDefBase.LockedDoor ? items.InDungeon(world.name, "Key") >= lockedDoors : door == RoomDefBase.Shutter;
+            door == RoomDefBase.LockedDoor ? items.InDungeon(world.Id, "Key") >= lockedDoors : door == RoomDefBase.Shutter;
 
         public IEnumerable<TileNode> ExtraMoves(TileNode from, RoomDefBase room, Inventory items) => Array.Empty<TileNode>();
     }

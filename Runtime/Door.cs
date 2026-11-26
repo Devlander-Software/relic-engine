@@ -113,6 +113,18 @@ namespace Devlander.RelicEngine
         Vector3 outward;   // XY only: out of the room, across the edge
 
         // layer: the physics layer for the collider. build: adds the visuals under DoorBuild.Model.
+        // The kind of door a doorway tile stands for: L locked, B boss, S shutter. False for any other tile.
+        public static bool TryGetKind(char tile, out DoorKind kind)
+        {
+            switch (tile)
+            {
+                case RoomDefBase.LockedDoor: kind = DoorKind.Locked; return true;
+                case RoomDefBase.BossDoor: kind = DoorKind.Boss; return true;
+                case RoomDefBase.Shutter: kind = DoorKind.Shutter; return true;
+                default: kind = default; return false;
+            }
+        }
+
         public static Door Create(Transform roomRoot, DoorKind kind, RoomDefBase.Side side, IDoorHost host, int layer, Action<DoorBuild> build)
         {
             var grid = RoomGrid.Current;

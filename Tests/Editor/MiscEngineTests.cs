@@ -715,5 +715,22 @@ namespace Devlander.RelicEngine.Tests
                 UnityEngine.Object.DestroyImmediate(walkerGo);
             }
         }
+
+        [Test]
+        public void DamageKindsAreEqualByIdAndGamesDefineTheirOwn()
+        {
+            var sword = new DamageKind(0, "Sword");
+            var fire = new DamageKind(5, "Fire");
+            Assert.AreEqual(sword, new DamageKind(0, "Blade"), "the id decides, not the name");
+            Assert.IsTrue(sword == new DamageKind(0, null) && sword != fire && !(sword != new DamageKind(0, "Sword")));
+            Assert.AreNotEqual(DamageKind.Throw, sword);
+            Assert.AreEqual(-1, DamageKind.Throw.Id, "the engine's own kind stays out of the game's ids");
+            Assert.AreEqual("Throw", DamageKind.Throw.ToString());
+            Assert.AreEqual(sword, default(DamageKind), "an unset kind is the game's first");
+            Assert.AreEqual("Fire", fire.ToString());
+            Assert.AreEqual("damage 9", new DamageKind(9, null).ToString());
+            Assert.AreEqual(2, new System.Collections.Generic.HashSet<DamageKind> { sword, fire, new DamageKind(5, "Flame") }.Count);
+            Assert.IsFalse(sword.Equals("Sword"));
+        }
     }
 }

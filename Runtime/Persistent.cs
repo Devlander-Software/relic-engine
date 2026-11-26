@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Devlander.RelicEngine
@@ -16,7 +17,7 @@ namespace Devlander.RelicEngine
         bool RestoreDone();
     }
 
-    // Marks a world object whose change should survive saving: Id is "<world>/<room>/<col>,<row>" (or "/door-<side>").
+    // Marks a world object whose change should survive saving: Id is "<world id>/<room id>/<col>,<row>" (or "/door-<side>").
     // The game saves the ids that are done. On load, an object with a done id is restored by its
     // IPersistentRestorable components, or removed if none keeps it.
     public class Persistent : MonoBehaviour
@@ -57,6 +58,29 @@ namespace Devlander.RelicEngine
         {
             var p = go != null ? go.GetComponent<Persistent>() : null;
             return p != null && IsDone(p.Id);
+        }
+
+        // After loading: restores every Persistent under these roots (inactive objects included) whose id is in doneIds,
+        // such as each room's root and the save's done list. Returns how many were restored. A Persistent removed along
+        // with a restored parent is skipped.
+        public static int RestoreAll(IEnumerable<GameObject> roots, ICollection<string> doneIds)
+        {
+            if (roots == null || doneIds == null || doneIds.Count == 0) return 0;
+            int restored = 0;
+            var found = new List<Persistent>();
+            foreach (var root in roots)
+            {
+                if (root == null) continue;
+                root.GetComponentsInChildren(true, found);
+                foreach (var p in found)
+                {
+                    if (p == null || string.IsNullOrEmpty(p.Id) || !doneIds.Contains(p.Id)) continue;
+                    p.Restore();
+                    restored++;
+                }
+            }
+
+            return restored;
         }
 
         // Puts the object into its done state when a save is loaded.
