@@ -1,9 +1,10 @@
 {
   "name": "com.devlander.relic-engine",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Devlander Relic Engine",
   "description": "Data-driven room-by-room adventure toolkit for Unity: tile-grid rooms, item-gated progression conditions, saves, doors, dialogue and a reachability solver.",
   "unity": "6000.5",
+  "license": "MIT",
   "dependencies": {
     "com.unity.modules.animation": "1.0.0",
     "com.unity.modules.audio": "1.0.0",

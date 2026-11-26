@@ -4,9 +4,10 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [semantic versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.2.0] - 2026-11-26
 
-First extraction from a shipping game. Private; the API may still change before 1.0.
+Everything since the first tag: the room loop, the completability solver, 2D rooms, input, music and settings, health,
+breakables and hazards, a sample game, CI, and fixes. Still private; the API may change before 1.0.
 
 ### Added
 - 2D colliders for doors and breakables (`relic-engine#21`, L3). On the XY plane, `Door.Create` adds a `BoxCollider2D` over the doorway instead of a 3D `BoxCollider`, and shutters switch it on and off. `BreakableObstacleBase.Lift` switches off a `Collider2D` as well as a 3D `Collider`. `ThrownObstacleBase` and `SongTriggerUtility` still use 3D physics queries (`Physics.OverlapSphere`) on either plane, and the README says so. `package.json` declares `com.unity.modules.physics2d`. PlayMode tests in `TwoDColliderTests`: a 2D shutter toggles its collider, XZ doors keep the 3D one, lifting switches off a `Collider2D`, and a 2D breakable shatters.
@@ -25,27 +26,38 @@ First extraction from a shipping game. Private; the API may still change before 
 - `RoomDefBase.sideView`, `RoomDefBase.Ladder` (`'='`), `CameraRig` side-view pitch switching (`SideViewPitch = 90f`, `Snap`/`SlideTo(..., bool sideView)` with rotation easing), and `RoomFlood` side-view reachability (`FloodSideView` modeling `-Z` gravity, `=` ladders, and Spring Boots hopping).
 - `WarpSong` (`Runtime/WarpSong.cs`): `ISongTrigger`, `SongTriggerUtility.TriggerNearby`, `WarpPoint`, and `WarpRegistry` (`RegisterFromWorlds`, `Discover`, `DiscoverInRoom`, `TryGetNextDiscovered`, `RestoreDiscovered`) for instrument triggers and warp-point discovery/cycling across worlds, plus EditMode tests (`WarpSongTests`).
 - `PauseSubscreen`: open/close pause state with wrapping inventory and map pages. The game freezes time and draws the screen.
-- `ConditionEvaluator` / `ConditionVocabulary`: boolean item-gating expressions (`sword | (seeds & boots)`, `gloves:2`, `!flippers`, `f.flag`, verbs).
-- `Inventory` with a game-supplied `IItemCatalog`: integer item ids, caps, story flags, per-world counters, visited-room tracking (`VisitRoom`, `IsRoomVisited`, `VisitedCount`, `VisitedEntries`), `HasDungeonItem`, and `DungeonMapState` / `DungeonCellState` / `DungeonRoomMarkers` for map and compass grid overlays.
-- `RoomGrid`, `TileSet`, `RoomDefBase`, `WorldDefBase`: character-grid rooms, doorway rules, world validation.
-- `RoomFlood` and `IFloodRules`: reachability flood fill across rooms, doors, stairs and extra moves.
-- `Door` with `IDoorHost`: locked, boss and shutter doors; the game supplies keys, sounds and models.
-- `IRoomRequirement`, `PuzzleTriggerBase`, `IHookTarget`, `HookPostBase`, and `RoomPuzzle.AllRequirementsMet`: reusable room-shutter puzzle triggers (torches, eye switches) and grapple/hookshot anchor posts.
+- `Inventory` visited-room tracking (`VisitRoom`, `IsRoomVisited`, `VisitedCount`, `VisitedEntries`), `HasDungeonItem`, and `DungeonMapState` / `DungeonCellState` / `DungeonRoomMarkers` for map and compass grid overlays.
 - `IPitWalker`, `PitLogic`, `PitZoneBase`, `ISwimmer`, `WaterLogic`, `WaterZoneBase`, `IDigTarget`, `DigSpotBase`, and `ToolObstacleBase` in `Hazards.cs`: reusable pit fall/respawn checks, swim/dive zones, persistent diggable ground tiles, and tool-cleared obstacles.
 - `DamageKind`, `ILiftable`, `IBreakableObstacle`, `IDamageReceiver`, `BreakableObstacleBase`, and `ThrownObstacleBase` in `Breakable.cs`: reusable tile obstacle / lift-and-throw / tool-requirement state machine and physics flight trajectory.
-- `LootContainerBase`, `ShopCounterBase`, `BarkSpeakerBase`, and `MilestoneAltarBase` in `Interaction.cs`: reusable persistent chests, currency-gated shop counters, cycling bark speakers, and threshold reward altars.
-- `NpcDef`, `DialogueSession`, `IDialogueHost`: a small conditional dialogue graph with structured effects.
-- `SaveFile`, `Persistent`, `IPersistenceHost`, `IPersistentRestorable`: atomic JSON save slot and "this object's change is saved" markers.
-- `CameraRig` / `CameraRigSettings`: room-to-room camera slide with configurable pitch, FOV and distance.
-- `SoundHub`: sound hooks with play counts, bank lookup and placeholder fallback.
-- `AnimDriver`: name-based Animator driver.
-- Editor inspectors for room (`RoomDefBaseEditor`) and world (`WorldDefBaseEditor`) assets with interactive world-grid visualization, `WorldValidationUtility` (`DoorwayMismatch`, `WorldValidationReport`, `LogLinkedWorlds`), and `Tools/Relic Engine/Validate Selected World`; EditMode tests for conditions, rooms, flood fill, dialogue, saves, and hazards.
+- The world inspector's interactive room grid, `WorldValidationUtility` (`DoorwayMismatch`, `WorldValidationReport`, `LogLinkedWorlds`) and **Tools > Relic Engine > Validate Selected World**.
+
+### Changed
+- Licensed under MIT (`LICENSE`, `package.json` `license`).
+- Remappable interaction prompts, explicit altar completion hook, and nullable pit respawn (`relic-engine#7`, H4). Added `InteractionPrompts` (`KeyLabel` hook defaulting to `"E"`, `Format(verb)`, and domain-reload reset) and updated `LootContainerBase`, `ShopCounterBase` (with new virtual `CurrencyName = "coins"`), and `BarkSpeakerBase` to format hints through it instead of hardcoding `"E:"`. Added virtual `MilestoneAltarBase.OnAllMilestonesClaimed(IActor, int)` (defaulting to `OnNoMilestoneReady(..., 0)` for compatibility) and `PitZoneBase.TryTriggerFall(IPitWalker, Vector3?)` so `Vector3.zero` works as an explicit respawn coordinate while marking the legacy `Vector3` overload `[Obsolete]`. Documented `InteractionPrompts` in `README.md` and added 3 EditMode tests in `MiscEngineTests.cs`.
 
 ### Fixed
-- Remappable interaction prompts, explicit altar completion hook, and nullable pit respawn (`relic-engine#7`, H4). Added `InteractionPrompts` (`KeyLabel` hook defaulting to `"E"`, `Format(verb)`, and domain-reload reset) and updated `LootContainerBase`, `ShopCounterBase` (with new virtual `CurrencyName = "coins"`), and `BarkSpeakerBase` to format hints through it instead of hardcoding `"E:"`. Added virtual `MilestoneAltarBase.OnAllMilestonesClaimed(IActor, int)` (defaulting to `OnNoMilestoneReady(..., 0)` for compatibility) and `PitZoneBase.TryTriggerFall(IPitWalker, Vector3?)` so `Vector3.zero` works as an explicit respawn coordinate while marking the legacy `Vector3` overload `[Obsolete]`. Documented `InteractionPrompts` in `README.md` and added 3 EditMode tests in `MiscEngineTests.cs`.
 - `DialogueSession.Select` now refuses unaffordable choices and `NpcDef.Validate` checks dialogue graphs (`relic-engine#5`, H2). `Select` used to run `Effect.Apply` without checking `Effect.CanApply`, fire `DialogueEffectApplied`, and advance even when a trade could not be paid; it now does nothing when `Effect.CanApply` is false and fires `DialogueEffectApplied` only when `Apply` changed the inventory. Added `DialogueSession.CanSelect(int index)` for UI disabling and `NpcDef.Validate(ConditionEvaluator)` returning error strings for empty/null nodes, out-of-range `Next` / choice `Next` indices, and unparseable conditions, with 3 EditMode tests in `MiscEngineTests`.
 - `SaveFile` writes are crash-safe (`relic-engine#4`, H1). `Save` used to delete the old save and then move the new file in, so a crash between the two left no save, and `Load` never read the leftover `.tmp`. `Save` now writes `<save>.tmp` and flushes it to disk, copies the current save to `<save>.bak` (skipped when the current save can't be read, so a good backup is never overwritten), and swaps the `.tmp` in with `File.Replace`. When the save is missing or unreadable, `Load` falls back to the `.tmp`, then the `.bak`, and logs which file it used. `Exists` also counts a `.tmp` or `.bak`, and `Delete` removes all three. Added `SaveFile.TempPath` and `SaveFile.BackupPath`. A save deleted by hand now also needs its `.bak` removed.
 - Half-set-up data no longer throws, and condition names may contain `_` (`relic-engine#6`, H3). `WorldDefBase.GetRoom` returns null while the `rooms` array is missing or doesn't match width x height (new `WorldDefBase.RoomsMatchSize`). `RoomFlood.Flood` skips such worlds and null entries and copes with a null start, `RoomFlood.ForEachTile` ignores a null world, and `WarpRegistry.RegisterFromWorlds` skips rooms whose layout doesn't validate. `ConditionEvaluator` accepts `_` in names (`spring_boots`). With domain reload off (Enter Play Mode Options), `SoundHub`'s play and music counts, current track, ducking and cached AudioSources, and `Persistent.Host`, are cleared when play starts; volumes and mute stay.
 - `ThrownObstacleBase` lands at its full range at any frame rate and ignores updates before `Launch` (`relic-engine#12`, T2). It used to nudge the object along every frame and sum the steps as `Travelled`; 5000 units from the origin at about 10,000 frames a second (headless PlayMode tests), float rounding on each nudge left a throw about 0.3 short of its 5-unit range. It now places the object at launch point + direction x `Travelled` each frame. A component added before `Launch` no longer moves or uses up range (new `Launched` property).
 - `CameraRig.SlideTo` snaps when `SlideTime` is zero or less (`relic-engine#15`, C3). The slide step used to divide by `SlideTime`, so a zero slide time on a frame with no time passing (a paused game) left the camera at NaN for good.
 - The README matches the code (`relic-engine#8`, R1). Install gives the real local path (`file:../../relic-engine`) and git URL (`https://github.com/Devlander-Software/relic-engine.git#v0.2.0`, with no `?path=`). The API reference lists every public type in the Runtime and Editor assemblies, grouped by area. A new section covers the verbs the base classes assume (`lift`, `dig`), and the room-size use case no longer builds an odd-sized grid (`new RoomGrid(12, 9, 1f)` throws). New `ReadmeQuickStartTests` run the quick start as written and fail when a public type is missing from the API reference. `package.json` declares the built-in modules the runtime uses (physics, audio, animation, JSON serialization), and `PUBLISHING.md` ticks the URL item.
+
+## [0.1.0] - 2026-11-14
+
+First extraction from a shipping game: the `v0.1.0` tag (`8b66a2e`).
+
+### Added
+- `ConditionEvaluator` / `ConditionVocabulary`: boolean item-gating expressions (`sword | (seeds & boots)`, `gloves:2`, `!flippers`, `f.flag`, verbs).
+- `Inventory` with a game-supplied `IItemCatalog`: integer item ids, caps, story flags and per-world counters.
+- `RoomGrid`, `TileSet`, `RoomDefBase`, `WorldDefBase`: character-grid rooms, doorway rules, world validation.
+- `RoomFlood` and `IFloodRules`: reachability flood fill across rooms, doors, stairs and extra moves.
+- `Door` with `IDoorHost`: locked, boss and shutter doors; the game supplies keys, sounds and models.
+- `IRoomRequirement`, `PuzzleTriggerBase`, `IHookTarget`, `HookPostBase`, and `RoomPuzzle.AllRequirementsMet`: reusable room-shutter puzzle triggers (torches, eye switches) and grapple/hookshot anchor posts.
+- `LootContainerBase`, `ShopCounterBase`, `BarkSpeakerBase`, and `MilestoneAltarBase` in `Interaction.cs`: reusable persistent chests, currency-gated shop counters, cycling bark speakers, and threshold reward altars.
+- `NpcDef`, `DialogueSession`, `IDialogueHost`: a small conditional dialogue graph with structured effects.
+- `SaveFile`, `Persistent`, `IPersistenceHost`, `IPersistentRestorable`: a JSON save slot and "this object's change is saved" markers.
+- `CameraRig` / `CameraRigSettings`: room-to-room camera slide with configurable pitch, FOV and distance.
+- `SoundHub`: sound hooks with play counts, bank lookup and placeholder fallback.
+- `AnimDriver`: name-based Animator driver.
+- Editor inspectors for room (`RoomDefBaseEditor`) and world (`WorldDefBaseEditor`) assets; EditMode tests for conditions, rooms, flood fill, dialogue and saves.

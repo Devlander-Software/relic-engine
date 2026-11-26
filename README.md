@@ -5,7 +5,8 @@ readable item conditions (`sword | (seeds & boots)`), and the engine handles roo
 saves, doors, puzzles, dialogue and a "can the player actually finish this?" reachability check. Rendering, art, items
 and rules stay in your game.
 
-> Status: **0.1.0, private.** The API may change before 1.0. See [PUBLISHING.md](PUBLISHING.md) before making it public.
+> Status: **0.2.0, private.** MIT licensed. The API may change before 1.0. See [PUBLISHING.md](PUBLISHING.md) before
+> making it public.
 
 ## What it does
 
@@ -399,6 +400,10 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
   map, onto the standard layout. Buttons 10-19 have no standard meaning.
 - **Package Manager can't resolve the git URL**: check that your Git credentials can read the private repository, and
   that the tag after `#` exists.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 ## Contributing
 
