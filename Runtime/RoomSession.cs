@@ -73,7 +73,7 @@ namespace Devlander.RelicEngine
     // go back there. The way back up always leads out of the current world: entering another world any other way, such
     // as a warp, forgets the flights of stairs that no longer apply.
     //
-    // Geometry comes from RoomGrid.Current, so set it before Build. Rooms lie on the XZ plane; each world's start room is
+    // Geometry comes from RoomGrid.Current, so set it before Build. Rooms lie on its plane (XZ, or XY); each world's start room is
     // centred on that world's origin (see RoomSessionSettings.WorldOffset).
     public sealed class RoomSession
     {
@@ -162,7 +162,7 @@ namespace Devlander.RelicEngine
                         var def = world.GetRoom(x, y);
                         if (def == null) continue;
 
-                        var center = origin + new Vector3((x - world.start.x) * grid.RoomWidth, 0f, (y - world.start.y) * grid.RoomDepth);
+                        var center = origin + grid.OnPlane((x - world.start.x) * grid.RoomWidth, (y - world.start.y) * grid.RoomDepth);
                         var root = new GameObject($"Room {def.name}");
                         root.transform.position = center;
                         var room = new RoomInstance(world, def, new Vector2Int(x, y), center, root);
@@ -277,17 +277,17 @@ namespace Devlander.RelicEngine
             if (Current == null) return false;
 
             var grid = RoomGrid.Current;
-            Vector3 local = position - Current.Center;
+            Vector2 local = grid.PlanePosition(position - Current.Center);   // x east, y north
             float halfW = grid.RoomWidth / 2f;
             float halfD = grid.RoomDepth / 2f;
             float inset = Settings.EntryInset;
 
             RoomDefBase.Side side;
             Vector3 entry;
-            if (local.x < -halfW) { side = RoomDefBase.Side.West; entry = new Vector3(halfW - inset, 0f, local.z); }
-            else if (local.x > halfW) { side = RoomDefBase.Side.East; entry = new Vector3(-halfW + inset, 0f, local.z); }
-            else if (local.z > halfD) { side = RoomDefBase.Side.North; entry = new Vector3(local.x, 0f, -halfD + inset); }
-            else if (local.z < -halfD) { side = RoomDefBase.Side.South; entry = new Vector3(local.x, 0f, halfD - inset); }
+            if (local.x < -halfW) { side = RoomDefBase.Side.West; entry = grid.OnPlane(halfW - inset, local.y); }
+            else if (local.x > halfW) { side = RoomDefBase.Side.East; entry = grid.OnPlane(-halfW + inset, local.y); }
+            else if (local.y > halfD) { side = RoomDefBase.Side.North; entry = grid.OnPlane(local.x, -halfD + inset); }
+            else if (local.y < -halfD) { side = RoomDefBase.Side.South; entry = grid.OnPlane(local.x, halfD - inset); }
             else return false;
 
             var next = GetRoom(Current.World, Current.Cell + WorldDefBase.Step(side));

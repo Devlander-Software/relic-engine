@@ -22,6 +22,24 @@ namespace Devlander.RelicEngine
         string Prompt { get; }
     }
 
+    // Formats interaction prompts with the current interact key label so remapping updates every hint.
+    public static class InteractionPrompts
+    {
+        // Hook returning the display label for the interact key (defaults to "E").
+        public static Func<string> KeyLabel { get; set; } = () => "E";
+
+        // Formats "<key>: <verb>" using KeyLabel (falling back to "E" when null or empty).
+        public static string Format(string verb)
+        {
+            string key = KeyLabel != null ? KeyLabel() : null;
+            if (string.IsNullOrEmpty(key)) key = "E";
+            return string.IsNullOrEmpty(verb) ? key : $"{key}: {verb}";
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSessionState() => KeyLabel = () => "E";
+    }
+
     // A reusable persistent chest / loot container that opens once, rotates its lid hinge,
     // marks its Persistent state done, and invokes a game-supplied reward callback.
     public abstract class LootContainerBase : MonoBehaviour, IInteractable, IPrompt, IPersistentRestorable
@@ -29,7 +47,7 @@ namespace Devlander.RelicEngine
         public bool Opened { get; private set; }
         protected Transform Lid { get; set; }
         protected virtual float OpenPitchDegrees => -110f;
-        protected virtual string ClosedPrompt => "E: Open";
+        protected virtual string ClosedPrompt => InteractionPrompts.Format("Open");
 
         public virtual string Prompt => Opened ? null : ClosedPrompt;
 
@@ -81,8 +99,9 @@ namespace Devlander.RelicEngine
         protected abstract int Price { get; }
         protected abstract bool OneTimePurchase { get; }
         protected abstract string WareDisplayName { get; }
+        protected virtual string CurrencyName => "coins";
 
-        public virtual string Prompt => SoldOut ? "Sold out" : $"E: Buy {WareDisplayName} for {Price} coins";
+        public virtual string Prompt => SoldOut ? "Sold out" : InteractionPrompts.Format($"Buy {WareDisplayName} for {Price} {CurrencyName}");
 
         protected virtual void Update()
         {
@@ -142,7 +161,7 @@ namespace Devlander.RelicEngine
         int lineIndex;
         protected abstract string[] BarkLines { get; }
         protected virtual float MessageDuration => 3.5f;
-        public virtual string Prompt => "E: Talk";
+        public virtual string Prompt => InteractionPrompts.Format("Talk");
 
         public bool Interact(IActor actor)
         {
@@ -193,8 +212,16 @@ namespace Devlander.RelicEngine
                 return true;
             }
 
-            int next = Array.Find(milestones, m => !IsMilestoneDone(MilestoneKey(m.Id))).Threshold;
-            OnNoMilestoneReady(actor, count, next);
+            int nextIndex = Array.FindIndex(milestones, m => !IsMilestoneDone(MilestoneKey(m.Id)));
+            if (nextIndex < 0)
+            {
+                OnAllMilestonesClaimed(actor, count);
+            }
+            else
+            {
+                OnNoMilestoneReady(actor, count, milestones[nextIndex].Threshold);
+            }
+
             return true;
         }
 
@@ -202,5 +229,12 @@ namespace Devlander.RelicEngine
         protected abstract void MarkMilestoneDone(string key);
         protected abstract void GrantMilestoneReward(IActor actor, Milestone milestone);
         protected abstract void OnNoMilestoneReady(IActor actor, int currentCount, int nextThreshold);
+
+        // Called when every milestone has already been claimed. Default forwards to OnNoMilestoneReady with
+        // nextThreshold = 0 so existing subclasses continue working without changes.
+        protected virtual void OnAllMilestonesClaimed(IActor actor, int currentCount)
+        {
+            OnNoMilestoneReady(actor, currentCount, 0);
+        }
     }
 }

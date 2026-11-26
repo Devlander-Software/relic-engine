@@ -1,8 +1,9 @@
 # Devlander Relic Engine
 
 Data-driven, room-by-room adventure toolkit for Unity. You describe rooms as small character grids, gate progress with
-readable item conditions (`sword | (seeds & boots)`), and the engine handles room data validation, saves, doors,
-dialogue and a "can the player actually finish this?" reachability solver. Rendering, art, items and rules stay in your game.
+readable item conditions (`sword | (seeds & boots)`), and the engine handles room data validation, the room-to-room loop,
+saves, doors, puzzles, dialogue and a "can the player actually finish this?" reachability check. Rendering, art, items
+and rules stay in your game.
 
 > Status: **0.1.0, private.** The API may change before 1.0. See [PUBLISHING.md](PUBLISHING.md) before making it public.
 
@@ -10,16 +11,27 @@ dialogue and a "can the player actually finish this?" reachability solver. Rende
 
 - **Rooms and worlds**: `RoomDefBase` / `WorldDefBase` ScriptableObjects. A room is `Rows` strings of `Cols` characters
   (default 10 x 8, `RoomGrid.Current`); doorways sit on the middle tiles of each edge and are validated against neighbours.
-- **Conditions**: `ConditionEvaluator` parses `&`, `|`, `!`, parentheses, `item:N` counts, `f.flag` story flags and named verbs
-  you define (`cut = "sword | gloves"`).
-- **Inventory and saves**: integer-keyed `Inventory` (you supply an `IItemCatalog`), `SaveFile` for atomic JSON saves,
-  `Persistent` markers for "this chest stays open".
-- **Doors**: locked, boss and shutter doors behind `IDoorHost` so your game decides what a key is.
-- **Dialogue**: conditional dialogue graphs with structured effects (`DialogueSession`, `IDialogueHost`).
+  Rooms lie on the XZ plane for 3D games, or on XY for 2D games (`RoomPlane`).
 - **Room loop**: `RoomSession` builds every room of your worlds through your `IRoomFactory`, then handles edge exits,
   camera slides, stairs down and back up, warps, and the player's spot as a saveable `RoomRef`.
-- **Reachability**: `RoomFlood` flood-fills a world with an inventory so a test can prove a game is completable.
-- **Camera and sound hooks**: `CameraRig` slides between rooms (any pitch/FOV); `SoundHub` counts plays and falls back to placeholders.
+- **Conditions**: `ConditionEvaluator` parses `&`, `|`, `!`, parentheses, `item:N` counts, `f.flag` story flags and named verbs
+  you define (`cut = "sword | gloves"`).
+- **Inventory and saves**: integer-keyed `Inventory` (you supply an `IItemCatalog`), `SaveFile` for crash-safe JSON saves,
+  `Persistent` markers for "this chest stays open".
+- **Doors and puzzles**: locked, boss and shutter doors behind `IDoorHost`, so your game decides what a key is. Shutters
+  can wait for the room's puzzles (`IRoomRequirement`: torches, switches), and there are anchor posts for a grappling hook.
+- **Things to use**: chests, shop counters, talking signs and reward altars as base classes (`LootContainerBase`,
+  `ShopCounterBase`, `BarkSpeakerBase`, `MilestoneAltarBase`).
+- **Breakables and hazards**: obstacles that break from the right kind of damage, lifting and throwing, pits, water, dig
+  spots and tool-cleared obstacles.
+- **Health**: `HealthState` for hit points, invulnerability, knockback and stun.
+- **Dialogue**: conditional dialogue graphs with structured effects (`DialogueSession`, `IDialogueHost`).
+- **Reachability**: `RoomFlood` flood-fills a world with an inventory, and `ProgressionSolver` repeats it while
+  collecting items, so a test can prove a game is completable and that each gate needs its item.
+- **Map, warps and pause**: dungeon map and compass grids (`DungeonMapState`), discovered warp points and instrument
+  triggers (`WarpRegistry`, `ISongTrigger`), and pause pages (`PauseSubscreen`).
+- **Camera, sound and settings**: `CameraRig` slides between rooms (any pitch/FOV); `SoundHub` plays sounds and area
+  music, with volumes, mute and placeholder sounds; `GameSettings` saves audio levels and key bindings.
 - **Input**: `InputBindings` maps actions to keys, gamepad buttons and axes, with remapping, saved bindings and HUD
   labels. It reads Unity's legacy Input Manager or, when `com.unity.inputsystem` is installed, the Input System.
 
@@ -27,34 +39,41 @@ The engine knows nothing about your art, camera style, items or story. Anything 
 
 ## Install
 
-The package is private. Use one of:
+The package is private, so installing it needs read access to the repository. The package sits at the repository root.
 
-**Local path** (a checkout next to your project). In `Packages/manifest.json`:
-
-```json
-{
-  "dependencies": {
-    "com.devlander.relic-engine": "file:../../relic-engine/com.devlander.relic-engine"
-  }
-}
-```
-
-The path is relative to your project's `Packages` folder. If the package sits inside `Packages/` itself, use
-`"file:com.devlander.relic-engine"`.
-
-**Private git URL**:
+**Local path**, for a checkout of this repository next to your project. In `Packages/manifest.json`:
 
 ```json
 {
   "dependencies": {
-    "com.devlander.relic-engine": "https://example.invalid/relic-engine.git?path=/Packages/com.devlander.relic-engine#v0.1.0"
+    "com.devlander.relic-engine": "file:../../relic-engine"
   }
 }
 ```
 
-(Replace the placeholder with your repository and a version tag. Git access uses your own credentials.)
+The path is relative to your project's `Packages` folder: with `games/MyGame` and `games/relic-engine` side by side, it
+is `../../relic-engine`.
 
-To run the package's tests, add it to `testables` in the same manifest:
+**Git URL**:
+
+```json
+{
+  "dependencies": {
+    "com.devlander.relic-engine": "https://github.com/Devlander-Software/relic-engine.git#v0.2.0"
+  }
+}
+```
+
+`#v0.2.0` pins a release tag. Until the first release is tagged, leave the `#...` part off to follow `main`. No `?path=`
+is needed, and Git uses your own credentials.
+
+The package uses Unity's built-in physics, 2D physics, audio, animation and JSON serialization modules, which
+`package.json` declares.
+`com.unity.inputsystem` is optional (see Common use cases).
+
+### Running the package's tests
+
+Add the package to `testables` in the same manifest:
 
 ```json
 "testables": ["com.devlander.relic-engine"]
@@ -63,8 +82,9 @@ To run the package's tests, add it to `testables` in the same manifest:
 and add `com.unity.test-framework` as a dependency.
 
 There are two test assemblies: `Devlander.RelicEngine.Tests.Editor` (EditMode: data, reachability, saves, input, audio
-state, world validation) and `Devlander.RelicEngine.Tests.Runtime` (PlayMode: doors, chests, shops, altars, breakables and
-thrown objects). From the command line, with the project closed in the Editor:
+state, world validation, the room loop, and checks that this README's quick start compiles and its API reference is
+complete) and `Devlander.RelicEngine.Tests.Runtime` (PlayMode: doors, chests, shops, altars, breakables and thrown
+objects). From the command line, with the project closed in the Editor:
 
 ```sh
 Unity -batchmode -nographics -projectPath <your project> -runTests -testPlatform EditMode \
@@ -80,11 +100,32 @@ A third assembly, `Devlander.RelicEngine.Tests.InputSystem` (EditMode), tests `I
 It compiles only when `com.unity.inputsystem` is installed. Add `com.unity.inputsystem` to `testables` too, so the Input
 System's test fixture is available.
 
+## CI
+
+[![Tests](https://github.com/Devlander-Software/relic-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/Devlander-Software/relic-engine/actions/workflows/tests.yml)
+
+`.github/workflows/tests.yml` runs the EditMode tests on every push and pull request with GameCI's
+`game-ci/unity-test-runner` in package mode on Unity 6000.5.4f1, and uploads the results as the `editmode-test-results`
+artifact. It needs three repository secrets:
+
+| Secret | What it is |
+|---|---|
+| `UNITY_LICENSE` | The contents of a Unity licence file (`.ulf`); GameCI's activation guide shows how to get one. |
+| `UNITY_EMAIL` | The email of the Unity account the licence belongs to. |
+| `UNITY_PASSWORD` | That account's password. |
+
+Until `UNITY_LICENSE` is set, the test job is skipped and the run shows a warning instead of failing. The PlayMode and
+Input System tests run locally (see Running the package's tests).
+
 ## Quick start
+
+`ReadmeQuickStartTests` compiles and runs this code, so it stays correct. `player`, `overworld`, `onStairsDown` and
+`onStairsUp` stand for your game's own player transform, world asset and stairs checks.
 
 ```csharp
 using System.Collections.Generic;
 using Devlander.RelicEngine;
+using UnityEngine;
 
 // 1. Tell the engine about your items (ids are your own numbers; 0 is "no item").
 public sealed class Items : IItemCatalog
@@ -131,11 +172,61 @@ if (onStairsUp) session.TakeStairsUp();
 To save the player's place, store `session.CurrentRef()` and `session.SaveStairs()`. To load, call
 `session.RestoreStairs(saved.stairs)` and then `session.TryEnter(saved.room)`.
 
+## Verbs the engine assumes
+
+Two base classes ask for a named verb rather than an item, so your game decides what it takes. Define each one you use
+in your `ConditionVocabulary`. Otherwise evaluating it throws `FormatException: unknown name`.
+
+| Verb | Asked for by | Example definition |
+|---|---|---|
+| `lift` | `BreakableObstacleBase.LiftCondition`, for obstacles that can be picked up | `verbs["lift"] = "gloves"` |
+| `dig` | `DigSpotBase.RequiredCondition` | `verbs["dig"] = "spade"` |
+
+To use a different verb or a direct condition, override the property.
+
+## Sample
+
+**Minimal Adventure** is a two-room adventure built entirely in code, with no scenes, prefabs or art: open a chest for
+the key, unlock the door, and find the treasure in the next room. Import it from the Samples tab of Devlander Relic
+Engine in Package Manager, then use **Tools > Relic Engine > Samples > Play Minimal Adventure**. **Check Minimal
+Adventure** runs its reachability check. For CI, this exits with 0 when the world can be finished:
+
+```sh
+Unity -batchmode -nographics -projectPath <your project> \
+  -executeMethod Devlander.RelicEngine.Samples.MinimalAdventure.Editor.MinimalAdventureMenu.CheckAndExit
+```
+
+The first five use cases below each name the sample file that shows them.
+
 ## Common use cases
 
-- Prove a game is beatable in a test: implement `IFloodRules`, call `RoomFlood.Flood` in a loop that collects items.
-- Change the room size: set `RoomGrid.Current = new RoomGrid(12, 9, 1f)` once at startup.
+- Prove a game is beatable in a test: implement `IFloodRules` (how the player moves) and an `ICollectableSource` (what
+  can be picked up, and when), then call `ProgressionSolver.Solve`. It floods, collects everything it can get, and
+  repeats until nothing changes. Set `Withhold` to prove that a gate needs its item, and add trades (`NpcDef.Progress`)
+  through `ExtraProgress`. See `MinimalAdventureWorld.Check`.
+- Lock a door behind a key: put `L` on both tiles of a doorway. In play, `Door.Create` builds the door and your
+  `IDoorHost.TryUnlock` spends the key. In the reachability check, `IFloodRules.CanPassDoor` asks for one key per locked
+  door in the world (`lockedDoors`). See `MinimalAdventureBootstrap` and `MinimalFloodRules`.
+- Add your own tiles: list them in your room class's `TileSet` with what it takes to walk through them (`null` for solid).
+  The sample's chests, `K` and `T`, are solid, so the flood walks around them. See `MinimalRoom`.
+- Write rooms as text in code (tests, prototypes, generated levels): create rooms and worlds with
+  `ScriptableObject.CreateInstance`, set `rows`, `width`, `height`, `rooms` and `start`, check them with `Validate()`, and
+  destroy them when done. See `MinimalAdventureWorld.Build`.
+- Turn tiles into objects: in `IRoomFactory.Build`, place each tile at `RoomGrid.Current.TileCenter(col, row)` under
+  `room.Root`, and make one door per doorway with `RoomDefBase.TryGetDoor`. See `MinimalAdventureBootstrap`.
+- Make a room's shutters wait for a puzzle: give the room objects that implement `IRoomRequirement` (or derive from
+  `PuzzleTriggerBase`), and have `IDoorHost.IsShutterClosed(roomRoot)` return true while the player is in that room and
+  `RoomPuzzle.AllRequirementsMet(roomRoot)` is false. Add your own checks, such as enemies left.
+- Keep a chest open after loading: give it a `Persistent` with an id unique to its tile (`Persistent.Add(go, id)`) and
+  set `Persistent.Host` to your save manager. On load, call `Restore()` on each `Persistent` your save lists as done.
+  `LootContainerBase` and the other bases mark themselves done when used.
+- Change the room size: set `RoomGrid.Current = new RoomGrid(12, 10, 1f)` once at startup. Both counts must be even and
+  at least 4, so each edge has two middle doorway tiles.
 - Use a flat camera: pass your own `CameraRigSettings` to `CameraRig.Create`.
+- Make a 2D game: set `RoomGrid.Current = new RoomGrid(16, 10, 1f, RoomPlane.XY)` before anything is built, and create
+  the camera with `new CameraRigSettings { Orthographic = true }` (an `OrthographicSize` of 0 fits the room). Tiles,
+  doors, edge exits and camera poses then use X east and Y north, with the camera looking along +Z, and doors get a
+  `BoxCollider2D`. Thrown objects and song triggers still need 3D colliders.
 - Add post-processing or other camera effects yourself after `CameraRig.Create`; the engine has no render-pipeline dependency.
 - Use the Input System: install `com.unity.inputsystem`. When Active Input Handling is "Input System Package (New)",
   `new InputBindings()` reads the keyboard, mouse and every `Gamepad` through `InputSystemSource`, including on-screen
@@ -146,30 +237,143 @@ To save the player's place, store `session.CurrentRef()` and `session.SaveStairs
 
 ## API reference
 
+All runtime code is in the `Devlander.RelicEngine` namespace and assembly `Devlander.RelicEngine.Runtime`. Every public
+type is listed here; `ReadmeQuickStartTests` fails if one is missing.
+
+**Rooms and worlds**
+
 | Type | Purpose |
 |---|---|
-| `ConditionEvaluator`, `ConditionVocabulary` | Parse and evaluate condition strings |
-| `Inventory`, `IItemCatalog` | Items, counts, flags, per-world counters |
-| `RoomGrid` | Room dimensions, tile size, tile centres and tile lookups |
-| `TileSet` | Allowed tile characters and their pass conditions |
-| `RoomDefBase`, `WorldDefBase` | Room and world data, doorway and layout validation |
-| `RoomSession`, `IRoomFactory`, `RoomInstance`, `RoomExit`, `RoomSessionSettings` | Room loop: building, edge exits, slides, stairs, warps, save refs |
-| `RoomFlood`, `IFloodRules`, `TileNode` | Reachability flood fill |
-| `Door`, `IDoorHost`, `DoorBuild`, `DoorKind` | Locked, boss and shutter doors |
-| `NpcDef`, `DialogueNode`, `DialogueChoice`, `DialogueEffect`, `DialogueSession`, `IDialogueHost` | Dialogue |
-| `SaveFile`, `RoomRef`, `Persistent`, `IPersistenceHost`, `IPersistentRestorable` | Saving |
-| `IActor`, `IInteractable`, `IPrompt` | Interaction contracts |
-| `CameraRig`, `CameraRigSettings` | Room camera |
-| `SoundHub` | Sound hooks and play counts |
-| `InputBindings`, `InputActionBinding`, `IInputSource` | Remappable actions, saved bindings, HUD labels |
-| `UnityInputSource`, `InputSystemSource`, `InputSystemMap` | Input from the legacy Input Manager or the Input System, and the KeyCode-to-Input System tables |
-| `AnimDriver` | Animator state driver |
+| `RoomGrid`, `RoomPlane` | Room size in tiles, tile size, and the plane rooms lie on (XZ for 3D, XY for 2D). `TileCenter`, `TryGetTile`, `OnPlane`, `PlanePosition` and `EdgeCenter` convert between tiles and positions; `RoomGrid.Current` is the grid in use. |
+| `TileSet` | The tile characters a room may use, and what passing each one takes (`""` always, `null` never, or a condition). |
+| `RoomDefBase`, `RoomDefBase.Side` | A room as rows of tile characters, with doorway, start-tile and layout checks. Derive it for your rooms. |
+| `WorldDefBase` | A grid of rooms with a start cell. `LinkedWorlds` follows stairs; `Validate` checks that doorways match. |
 
-All runtime code is in the `Devlander.RelicEngine` namespace and assembly `Devlander.RelicEngine.Runtime`.
+**Room loop**
+
+| Type | Purpose |
+|---|---|
+| `RoomSession` | Builds every room of a set of worlds and runs the loop: edge exits, camera slides, stairs, warps and save references. |
+| `IRoomFactory` | Your code that fills a room's root object with its tiles, doors and props. |
+| `RoomInstance` | One built room: its world, data, grid cell, centre and root object. |
+| `RoomExit` | An edge crossing: the side, the room beyond and where to arrive in it. |
+| `RoomSessionSettings` | Entry inset, spacing between worlds, and the slide time used without a `CameraRig`. |
+
+**Conditions and items**
+
+| Type | Purpose |
+|---|---|
+| `ConditionEvaluator`, `ConditionVocabulary` | Parse and evaluate condition strings; the vocabulary names your items and verbs. |
+| `Inventory`, `IItemCatalog` | Item counts, story flags, visited rooms and per-world counters; the catalog maps item names to ids. |
+
+**Reachability**
+
+| Type | Purpose |
+|---|---|
+| `RoomFlood`, `IFloodRules`, `TileNode` | Flood fill of what a player can reach with an inventory. Your rules decide doors, pits, stairs and special moves. |
+| `ProgressionSolver`, `ICollectableSource`, `Collectable` | Flood, collect what can be got, repeat until nothing changes. Your source lists the collectables and says when each can be got. |
+| `ProgressionOptions`, `ProgressionResult` | An item to hold back, extra progress such as trades, and the iteration limit; the result has the reached tiles, final inventory, and collected, held-back and uncollected lists. |
+
+**Saving**
+
+| Type | Purpose |
+|---|---|
+| `SaveFile` | One save slot as JSON, written so a crash never loses the last good save. |
+| `RoomRef` | A saved spot: world, room cell and position in the room. |
+| `Persistent`, `IPersistenceHost`, `IPersistentRestorable` | Marks an object whose change (opened, broken, collected) is saved, and restores it on load. |
+
+**Doors and puzzles**
+
+| Type | Purpose |
+|---|---|
+| `Door`, `DoorKind`, `DoorBuild`, `IDoorHost` | Locked, boss and shutter doors. The host decides keys, prompts and sounds; `DoorBuild` is what you dress. |
+| `IRoomRequirement`, `PuzzleTriggerBase`, `RoomPuzzle` | Room puzzles a shutter can wait for (torches, switches); `RoomPuzzle.AllRequirementsMet` checks a room. |
+| `IHookTarget`, `HookPostBase` | Anchor posts for a grappling hook. |
+
+**Things to use**
+
+| Type | Purpose |
+|---|---|
+| `IActor`, `IInteractable`, `IPrompt` | Who uses things, what can be used, and the hint shown while facing it. |
+| `InteractionPrompts` | Global interact key label hook (`KeyLabel`) and `"<key>: <verb>"` formatter (`Format`) so remapping updates every prompt. |
+| `LootContainerBase` | A chest that opens once, swings its lid and gives a reward. |
+| `ShopCounterBase` | A counter that shows a ware, takes payment (with configurable `CurrencyName`) and can sell out. |
+| `BarkSpeakerBase` | A sign or character that cycles through lines. |
+| `MilestoneAltarBase`, `MilestoneAltarBase.Milestone` | An altar that grants one-time rewards as a collectible count reaches each threshold, with `OnAllMilestonesClaimed` when finished. |
+
+**Breakables, lifting and throwing**
+
+| Type | Purpose |
+|---|---|
+| `DamageKind`, `IDamageReceiver` | Kinds of damage, and anything that can be hit. |
+| `IBreakableObstacle`, `BreakableObstacleBase` | Obstacles that break from chosen kinds of damage, and can be lifted (the `lift` verb), with a 3D or 2D collider. |
+| `ILiftable`, `ThrownObstacleBase` | Lifting an obstacle overhead, and its flight when thrown (3D physics only). |
+
+**Hazards**
+
+| Type | Purpose |
+|---|---|
+| `IPitWalker`, `PitLogic`, `PitZoneBase` | Pits that make actors fall and respawn. |
+| `ISwimmer`, `WaterLogic`, `WaterZoneBase` | Swimming and diving rules, and water zones. |
+| `IDigTarget`, `DigSpotBase` | Spots that can be dug up once (the `dig` verb), saved through `Persistent`. |
+| `ToolObstacleBase` | Obstacles cleared by a tool, saved through `Persistent`. |
+
+**Health**
+
+| Type | Purpose |
+|---|---|
+| `HealthState` | Hit points, invulnerability with blinking, knockback, stun and hit flash. Call `Step` every frame. |
+
+**Dialogue**
+
+| Type | Purpose |
+|---|---|
+| `NpcDef`, `DialogueNode`, `DialogueChoice`, `DialogueEffect` | A character's conversation graph, with conditions and effects. |
+| `DialogueSession`, `IDialogueHost` | Runs a conversation; the host supplies conditions, sounds and saving. |
+
+**Map, warps and songs**
+
+| Type | Purpose |
+|---|---|
+| `DungeonMapState`, `DungeonCellState`, `DungeonRoomMarkers` | A world's map grid from visited rooms, map and compass items, and room markers. |
+| `WarpRegistry`, `WarpPoint` | Warp points across worlds, which ones have been discovered, and cycling between them. |
+| `ISongTrigger`, `SongTriggerUtility` | Objects that react when an instrument is played nearby (3D physics only). |
+
+**Camera, sound and animation**
+
+| Type | Purpose |
+|---|---|
+| `CameraRig`, `CameraRigSettings` | The room camera: perspective (pitch, field of view, a separate side-view pitch) or orthographic (`OrthographicSize`, 0 fits the room), with distance and slide time. On the XY plane it faces the room head-on. |
+| `SoundHub` | Sound effects and looping area music, with volumes, mute, ducking, play counts and placeholder sounds. |
+| `AnimDriver` | Plays Animator states by name, with one-shot states that return to the loop. |
+
+**Input, pause and settings**
+
+| Type | Purpose |
+|---|---|
+| `InputBindings`, `InputActionBinding`, `InputBindingSnapshot` | Remappable actions: keys, gamepad buttons and axes, saved bindings and HUD labels. |
+| `IInputSource`, `UnityInputSource` | Where input comes from. `UnityInputSource` reads the legacy Input Manager. |
+| `InputSystemSource`, `InputSystemMap` | Input through the Input System package (compiled only when it's installed), and the KeyCode-to-Input System tables. |
+| `PauseSubscreen` | Pause open/close state and wrapping pages; your game freezes time and draws them. |
+| `GameSettings`, `GameSettingsData` | Saves audio levels and key bindings as JSON. |
+
+**Editor** (namespace `Devlander.RelicEngine.Editor`, assembly `Devlander.RelicEngine.Editor`)
+
+| Type | Purpose |
+|---|---|
+| `RoomDefBaseEditor` | The room inspector: layout preview and validation. |
+| `WorldDefBaseEditor` | The world inspector: an interactive room grid with problems marked. |
+| `WorldValidationUtility`, `WorldValidationReport`, `DoorwayMismatch` | The checks behind the world inspector and **Tools > Relic Engine > Validate Selected World**. |
 
 ## Compatibility
 
 - Unity 6000.5 or newer (developed on 6000.5.4f1). Nothing in the runtime assembly depends on a render pipeline.
+- Rooms lie on the XZ plane unless `RoomGrid.Current.Plane` is `XY`. Set the grid before building rooms or creating the
+  camera; doors remember the plane they were made on.
+- Uses Unity's built-in physics, 2D physics, audio, animation and JSON serialization modules, declared in `package.json`.
+- Doors and breakables use 3D colliders on the XZ plane and 2D colliders on XY (doors get a `BoxCollider2D`; lifting
+  switches off a `Collider2D`). `ThrownObstacleBase` and `SongTriggerUtility` find what they touch with 3D physics
+  (`Physics.OverlapSphere`), so they stay 3D-only on either plane.
 - Editor inspectors live in `Devlander.RelicEngine.Editor`.
 - Tests need `com.unity.test-framework` (1.6.0 tested).
 - Optional: `com.unity.inputsystem` 1.0.0 or newer (1.19.0 tested). `InputSystemSource` and its tests compile only when
@@ -179,7 +383,9 @@ All runtime code is in the `Devlander.RelicEngine` namespace and assembly `Devla
 
 ## Troubleshooting
 
-- **"unknown name" from a condition**: the name is not an item key from your `IItemCatalog`, a verb in the vocabulary, or an `f.` flag.
+- **`FormatException: unknown name` from a condition**: the name is not an item key from your `IItemCatalog`, a verb in
+  the vocabulary, or an `f.` flag. For `lift` or `dig`, see Verbs the engine assumes.
+- **`ArgumentException` from `new RoomGrid`**: both counts must be even and at least 4, and the tile size positive.
 - **Room "needs N rows"**: `RoomGrid.Current` differs from the room's data. Set it before assets are validated.
 - **A derived room shows "unknown tile"**: add the character to your `TileSet` legend.
 - **Rooms overlap, or the player arrives in the wrong place**: set `RoomGrid.Current` before `RoomSession.Build`. The
@@ -191,7 +397,10 @@ All runtime code is in the `Devlander.RelicEngine` namespace and assembly `Devla
   one yourself.
 - **A gamepad button does nothing with the Input System**: only `JoystickButton0`-`9` (and `Joystick1Button0`-`9` and up)
   map, onto the standard layout. Buttons 10-19 have no standard meaning.
+- **Package Manager can't resolve the git URL**: check that your Git credentials can read the private repository, and
+  that the tag after `#` exists.
 
 ## Contributing
 
-Private for now. Open an issue or a pull request in the package repository once it has a home.
+Private for now. Report bugs and request features as issues in the `Devlander-Software/relic-engine` repository, and run
+the EditMode and PlayMode tests before sending a change.

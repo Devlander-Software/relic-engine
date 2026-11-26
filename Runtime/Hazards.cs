@@ -32,17 +32,25 @@ namespace Devlander.RelicEngine
     {
         public virtual Vector3 RespawnOffset => Vector3.zero;
 
-        // Triggers a pit fall on the walker if eligible. Returns whether a fall occurred.
-        public virtual bool TryTriggerFall(IPitWalker walker, Vector3 fallbackRespawn = default)
+        // Triggers a pit fall on the walker if eligible. Pass null for fallbackRespawn to use transform.position + RespawnOffset.
+        public virtual bool TryTriggerFall(IPitWalker walker, Vector3? fallbackRespawn = null)
         {
             if (walker != null && walker.CanFallIntoPit)
             {
-                Vector3 target = fallbackRespawn != default ? fallbackRespawn : transform.position + RespawnOffset;
+                Vector3 target = fallbackRespawn ?? (transform.position + RespawnOffset);
                 walker.FallIntoPit(target);
                 return true;
             }
 
             return false;
+        }
+
+        // Legacy overload that treats Vector3.zero as "no respawn point". Use TryTriggerFall(IPitWalker, Vector3?) instead.
+        [Obsolete("Use TryTriggerFall(IPitWalker, Vector3?) instead; Vector3.zero is a valid respawn coordinate.")]
+        public virtual bool TryTriggerFall(IPitWalker walker, Vector3 fallbackRespawn)
+        {
+            Vector3? respawn = fallbackRespawn != default ? fallbackRespawn : (Vector3?)null;
+            return TryTriggerFall(walker, respawn);
         }
     }
 

@@ -87,6 +87,7 @@ namespace Devlander.RelicEngine
         public Vector3 Size;      // collider size
         public float Thickness;
         public float TileSize;
+        public RoomPlane Plane;   // XZ: the door stands on the floor; XY: it lies in the room's plane
     }
 
     // A door filling one doorway (both tiles). It sits on the outer part of the edge tiles.
@@ -101,10 +102,15 @@ namespace Devlander.RelicEngine
         public bool Closed { get; private set; } = true;
         public string Prompt => host?.PromptFor(Kind);
 
+        // The plane of the room the door was made for (RoomGrid.Current when Create ran).
+        public RoomPlane Plane { get; private set; }
+
         IDoorHost host;
         Transform roomRoot;
-        BoxCollider box;
+        BoxCollider box;       // XZ
+        BoxCollider2D box2D;   // XY
         Transform model;
+        Vector3 outward;   // XY only: out of the room, across the edge
 
         // layer: the physics layer for the collider. build: adds the visuals under DoorBuild.Model.
         public static Door Create(Transform roomRoot, DoorKind kind, RoomDefBase.Side side, IDoorHost host, int layer, Action<DoorBuild> build)
@@ -114,26 +120,54 @@ namespace Devlander.RelicEngine
             bool westEast = side == RoomDefBase.Side.West || side == RoomDefBase.Side.East;
             float sign = side == RoomDefBase.Side.West || side == RoomDefBase.Side.South ? -1f : 1f;
             float edge = (westEast ? grid.RoomWidth : grid.RoomDepth) / 2f - Thickness / 2f;
-            var localPos = westEast ? new Vector3(sign * edge, 0f, 0f) : new Vector3(0f, 0f, sign * edge);
-            var size = westEast ? new Vector3(Thickness, tile, tile * 2f) : new Vector3(tile * 2f, tile, Thickness);
+            bool flat = grid.Plane == RoomPlane.XY;
+
+            // On XZ the door stands a tile tall on the floor, with a 3D collider. On XY it lies in the room's plane with a 2D
+            // collider over the doorway; DoorBuild.Size still reaches a tile toward the camera, for dressing models.
+            Vector3 localPos, size, center;
+            if (flat)
+            {
+                localPos = westEast ? new Vector3(sign * edge, 0f, 0f) : new Vector3(0f, sign * edge, 0f);
+                size = westEast ? new Vector3(Thickness, tile * 2f, tile) : new Vector3(tile * 2f, Thickness, tile);
+                center = new Vector3(0f, 0f, -tile / 2f);
+            }
+            else
+            {
+                localPos = westEast ? new Vector3(sign * edge, 0f, 0f) : new Vector3(0f, 0f, sign * edge);
+                size = westEast ? new Vector3(Thickness, tile, tile * 2f) : new Vector3(tile * 2f, tile, Thickness);
+                center = new Vector3(0f, tile / 2f, 0f);
+            }
 
             var go = new GameObject($"{kind} Door") { layer = layer };
             go.transform.SetParent(roomRoot, false);
             go.transform.localPosition = localPos;
-            var box = go.AddComponent<BoxCollider>();
-            box.center = new Vector3(0f, tile / 2f, 0f);
-            box.size = size;
+            BoxCollider box = null;
+            BoxCollider2D box2D = null;
+            if (flat)
+            {
+                box2D = go.AddComponent<BoxCollider2D>();
+                box2D.size = new Vector2(size.x, size.y);
+            }
+            else
+            {
+                box = go.AddComponent<BoxCollider>();
+                box.center = center;
+                box.size = size;
+            }
 
             var model = new GameObject("Model").transform;
             model.SetParent(go.transform, false);
-            build?.Invoke(new DoorBuild { Model = model, Kind = kind, WestEast = westEast, Sign = sign, Size = size, Thickness = Thickness, TileSize = tile });
+            build?.Invoke(new DoorBuild { Model = model, Kind = kind, WestEast = westEast, Sign = sign, Size = size, Thickness = Thickness, TileSize = tile, Plane = grid.Plane });
 
             var door = go.AddComponent<Door>();
             door.Kind = kind;
             door.host = host;
             door.roomRoot = roomRoot;
             door.box = box;
+            door.box2D = box2D;
             door.model = model;
+            door.Plane = grid.Plane;
+            door.outward = westEast ? new Vector3(sign, 0f, 0f) : new Vector3(0f, sign, 0f);
             return door;
         }
 
@@ -148,12 +182,21 @@ namespace Devlander.RelicEngine
             if (closed != Closed)
             {
                 Closed = closed;
-                box.enabled = closed;
+                if (box != null) box.enabled = closed;
+                if (box2D != null) box2D.enabled = closed;
                 host.ShutterMoved(this, closed);
             }
 
-            // Bars slide down into the floor when open.
             float tile = RoomGrid.Current.TileSize;
+            if (Plane == RoomPlane.XY)
+            {
+                // Bars slide out of the room across the edge when open; on XY there is no floor to sink into.
+                float along = Vector3.Dot(model.localPosition, outward);
+                model.localPosition = outward * Mathf.MoveTowards(along, Closed ? 0f : tile + 0.1f, Time.deltaTime * 6f);
+                return;
+            }
+
+            // Bars slide down into the floor when open.
             float target = Closed ? 0f : -tile - 0.1f;
             var p = model.localPosition;
             model.localPosition = new Vector3(0f, Mathf.MoveTowards(p.y, target, Time.deltaTime * 6f), 0f);

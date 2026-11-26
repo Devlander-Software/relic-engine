@@ -4,6 +4,13 @@
   "displayName": "Devlander Relic Engine",
   "description": "Data-driven room-by-room adventure toolkit for Unity: tile-grid rooms, item-gated progression conditions, saves, doors, dialogue and a reachability solver.",
   "unity": "6000.5",
+  "dependencies": {
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.jsonserialize": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.physics2d": "1.0.0"
+  },
   "keywords": [
     "rooms",
     "adventure",
@@ -24,5 +31,12 @@
     "type": "git",
     "url": "https://github.com/Devlander-Software/relic-engine.git"
   },
+  "samples": [
+    {
+      "displayName": "Minimal Adventure",
+      "description": "A two-room adventure built entirely in code: an item catalog, room and world classes, a key chest, a locked door, a treasure, and a reachability check that proves the world can be finished.",
+      "path": "Samples~/MinimalAdventure"
+    }
+  ],
   "private": true
 }

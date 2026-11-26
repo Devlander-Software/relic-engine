@@ -45,13 +45,19 @@ namespace Devlander.RelicEngine
         public virtual string LiftCondition => "lift";
         public virtual Vector3 CarryOffset => new Vector3(0f, 1.55f, 0f);
 
-        // Held above the player's head: collider is disabled and parented to the holder.
+        // Held above the player's head: its collider (3D or 2D) is disabled and it is parented to the holder.
         public virtual void Lift(Transform holder)
         {
             var col = GetComponent<Collider>();
             if (col != null)
             {
                 col.enabled = false;
+            }
+
+            var col2D = GetComponent<Collider2D>();
+            if (col2D != null)
+            {
+                col2D.enabled = false;
             }
 
             transform.SetParent(holder, false);

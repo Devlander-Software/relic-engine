@@ -7,11 +7,20 @@ license until every item below is done.
       (if used) `license` metadata in `package.json`.
 - [ ] **Third-party assets and code checked.** Confirm every file in the package is original or under a compatible license.
       The package currently has no third-party code and no art or audio.
-- [ ] **No private URLs or data left in the package.** Replace the `example.invalid` placeholders in `package.json`
-      (`documentationUrl`, `changelogUrl`, `licensesUrl`, `repository.url`) and README with real ones. Search the package for
-      machine paths, usernames, tokens, internal hostnames and game-specific names.
+- [x] **Real URLs.** `package.json` (`documentationUrl`, `changelogUrl`, `licensesUrl`, `repository.url`) and the README
+      point at `github.com/Devlander-Software/relic-engine`; no `example.invalid` placeholders are left.
+- [ ] **No private data or game-specific names.** Search the package for machine paths, usernames, tokens and internal
+      hostnames (none found on 2026-11-25), and for game-specific names: `DamageKind` still names one game's tools, and a
+      test comment and some changelog entries mention Relic Hollow.
 - [ ] **Documentation accurate.** README examples compile against the released API; troubleshooting reflects real errors.
 - [ ] **Version and changelog finalized.** Set the release version in `package.json`, move the changelog entry out of
       "Unreleased" with a date, tag the release.
 - [ ] **Tests green.** EditMode tests pass on the supported Unity versions.
 - [ ] **Flip the switch.** Only then remove `"private": true` from `package.json` (this is the only metadata change needed).
+
+## Documentation while private
+
+Until the package is public, its documentation is `README.md`, `CHANGELOG.md` and the Minimal Adventure sample's own
+README. There is no documentation website, wiki or generated API site. Keep the README's examples and use cases matching
+the code, and point use cases at the sample file that shows them. Decide on a separate docs site only after the package
+goes public, and only if the README has outgrown a single page.

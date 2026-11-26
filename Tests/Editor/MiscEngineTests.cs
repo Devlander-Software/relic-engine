@@ -561,5 +561,159 @@ namespace Devlander.RelicEngine.Tests
                 UnityEngine.Object.DestroyImmediate(actorGo);
             }
         }
+
+        sealed class PromptChest : LootContainerBase
+        {
+            protected override void OnOpened(IActor actor) { }
+        }
+
+        sealed class PromptShop : ShopCounterBase
+        {
+            protected override int Price => 5;
+            protected override bool OneTimePurchase => true;
+            protected override string WareDisplayName => "Potion";
+            protected override string CurrencyName => "gems";
+            protected override bool TrySpend(IActor actor, int price) => true;
+            protected override void OnInsufficientFunds(IActor actor, int price) { }
+            protected override void GrantPurchase(IActor actor) { }
+        }
+
+        sealed class PromptBark : BarkSpeakerBase
+        {
+            protected override string[] BarkLines => new[] { "Hello" };
+            protected override void ShowLine(IActor actor, string text, float duration) { }
+        }
+
+        [Test]
+        public void InteractionPromptsFollowsKeyLabelHookAndCurrencyName()
+        {
+            var go = new GameObject("prompts");
+            try
+            {
+                var chest = go.AddComponent<PromptChest>();
+                var shop = go.AddComponent<PromptShop>();
+                var bark = go.AddComponent<PromptBark>();
+
+                Assert.AreEqual("E: Open", chest.Prompt);
+                Assert.AreEqual("E: Buy Potion for 5 gems", shop.Prompt);
+                Assert.AreEqual("E: Talk", bark.Prompt);
+
+                InteractionPrompts.KeyLabel = () => "F";
+                Assert.AreEqual("F: Open", chest.Prompt);
+                Assert.AreEqual("F: Buy Potion for 5 gems", shop.Prompt);
+                Assert.AreEqual("F: Talk", bark.Prompt);
+
+                InteractionPrompts.KeyLabel = () => "";
+                Assert.AreEqual("E: Open", chest.Prompt, "empty key label falls back to E");
+
+                InteractionPrompts.KeyLabel = null;
+                Assert.AreEqual("E: Open", chest.Prompt, "null hook falls back to E");
+
+                InteractionPrompts.KeyLabel = () => "Q";
+                PlayStart.Reset(typeof(InteractionPrompts));
+                Assert.AreEqual("E: Open", chest.Prompt, "PlayStart resets KeyLabel back to default");
+            }
+            finally
+            {
+                PlayStart.Reset(typeof(InteractionPrompts));
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        sealed class TestAltar : MilestoneAltarBase
+        {
+            public int Count;
+            public readonly System.Collections.Generic.HashSet<string> Claimed = new System.Collections.Generic.HashSet<string>();
+            public readonly System.Collections.Generic.List<(int count, int next)> NotReady = new System.Collections.Generic.List<(int, int)>();
+            public readonly System.Collections.Generic.List<int> AllClaimedCounts = new System.Collections.Generic.List<int>();
+            public bool OverrideAllClaimed;
+
+            public void Init(string roomId) => RoomId = roomId;
+            public override string Prompt => InteractionPrompts.Format("Offer");
+            protected override int CurrentCount => Count;
+            protected override Milestone[] GetMilestones() => new[] { new Milestone(3, "first", "One") };
+            protected override bool IsMilestoneDone(string key) => Claimed.Contains(key);
+            protected override void MarkMilestoneDone(string key) => Claimed.Add(key);
+            protected override void GrantMilestoneReward(IActor actor, Milestone milestone) { }
+            protected override void OnNoMilestoneReady(IActor actor, int currentCount, int nextThreshold) => NotReady.Add((currentCount, nextThreshold));
+            protected override void OnAllMilestonesClaimed(IActor actor, int currentCount)
+            {
+                AllClaimedCounts.Add(currentCount);
+                if (!OverrideAllClaimed) base.OnAllMilestonesClaimed(actor, currentCount);
+            }
+        }
+
+        [Test]
+        public void MilestoneAltarDistinguishesAllClaimedAndKeepsLegacyFallback()
+        {
+            var go = new GameObject("altar");
+            var actorGo = new GameObject("actor");
+            try
+            {
+                var altar = go.AddComponent<TestAltar>();
+                altar.Init("room");
+                var actor = actorGo.AddComponent<MockActor>();
+
+                altar.Count = 1;
+                Assert.IsTrue(altar.Interact(actor));
+                Assert.AreEqual(new[] { (1, 3) }, altar.NotReady);
+                Assert.IsEmpty(altar.AllClaimedCounts);
+
+                altar.Count = 3;
+                Assert.IsTrue(altar.Interact(actor));
+                Assert.IsTrue(altar.Claimed.Contains("room/altar/first"));
+
+                // Default implementation keeps calling OnNoMilestoneReady(..., 0).
+                altar.NotReady.Clear();
+                altar.Interact(actor);
+                Assert.AreEqual(new[] { 3 }, altar.AllClaimedCounts);
+                Assert.AreEqual(new[] { (3, 0) }, altar.NotReady);
+
+                // Custom override handles all-claimed directly without falling back to OnNoMilestoneReady.
+                altar.NotReady.Clear();
+                altar.OverrideAllClaimed = true;
+                altar.Interact(actor);
+                Assert.AreEqual(new[] { 3, 3 }, altar.AllClaimedCounts);
+                Assert.IsEmpty(altar.NotReady);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(actorGo);
+            }
+        }
+
+        [Test]
+        public void PitZoneNullableRespawnTreatsOriginAsValidCoordinate()
+        {
+            var pitGo = new GameObject("pit");
+            var walkerGo = new GameObject("walker");
+            try
+            {
+                pitGo.transform.position = new Vector3(10f, 0f, 10f);
+                var pit = pitGo.AddComponent<PitZoneBase>();
+                var walker = walkerGo.AddComponent<MockPitWalker>();
+
+                Assert.IsTrue(pit.TryTriggerFall(walker));
+                Assert.AreEqual(new Vector3(10f, 0f, 10f), walker.LastRespawn, "null uses pit position + RespawnOffset");
+
+                Assert.IsTrue(pit.TryTriggerFall(walker, (Vector3?)Vector3.zero));
+                Assert.AreEqual(Vector3.zero, walker.LastRespawn, "explicit Vector3.zero is honored as a respawn coordinate");
+
+                var custom = new Vector3(2f, 0f, -4f);
+                Assert.IsTrue(pit.TryTriggerFall(walker, (Vector3?)custom));
+                Assert.AreEqual(custom, walker.LastRespawn);
+
+#pragma warning disable 0618
+                Assert.IsTrue(pit.TryTriggerFall(walker, Vector3.zero));
+                Assert.AreEqual(new Vector3(10f, 0f, 10f), walker.LastRespawn, "obsolete overload keeps legacy Vector3.zero fallback");
+#pragma warning restore 0618
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(pitGo);
+                UnityEngine.Object.DestroyImmediate(walkerGo);
+            }
+        }
     }
 }

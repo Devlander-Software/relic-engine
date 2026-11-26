@@ -2,19 +2,29 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // The shape of a room: how many tiles across and deep, and how big a tile is in world units.
-    // Rooms lie on the XZ plane (X east, Z north). A game that wants other dimensions assigns RoomGrid.Current once,
-    // before any room asset is validated or built.
+    // The world plane rooms lie on. XZ (the default): X east, Z north, Y up, for 3D games. XY: X east, Y north, for 2D
+    // games with a camera looking along +Z.
+    public enum RoomPlane
+    {
+        XZ,
+        XY,
+    }
+
+    // The shape of a room: how many tiles across and deep, how big a tile is in world units, and which plane rooms lie on.
+    // A game that wants other dimensions assigns RoomGrid.Current once, before any room asset is validated or built.
     public sealed class RoomGrid
     {
         public int Cols { get; }
         public int Rows { get; }
         public float TileSize { get; }
+        public RoomPlane Plane { get; }
         public float RoomWidth => Cols * TileSize;
+
+        // North to south: along Z on the XZ plane, along Y on the XY plane.
         public float RoomDepth => Rows * TileSize;
 
         // cols and rows must be even (at least 4) so the two doorway tiles on each edge sit exactly in the middle.
-        public RoomGrid(int cols, int rows, float tileSize)
+        public RoomGrid(int cols, int rows, float tileSize, RoomPlane plane = RoomPlane.XZ)
         {
             if (cols < 4 || rows < 4 || cols % 2 != 0 || rows % 2 != 0)
             {
@@ -29,21 +39,43 @@ namespace Devlander.RelicEngine
             Cols = cols;
             Rows = rows;
             TileSize = tileSize;
+            Plane = plane;
         }
+
+        // A position in the room's plane, relative to its centre: east along X, north along Z (XZ) or Y (XY).
+        public Vector3 OnPlane(float east, float north) =>
+            Plane == RoomPlane.XY ? new Vector3(east, north, 0f) : new Vector3(east, 0f, north);
+
+        // How far east and north a position lies from the room's centre. The distance out of the plane is ignored.
+        public Vector2 PlanePosition(Vector3 local) =>
+            Plane == RoomPlane.XY ? new Vector2(local.x, local.y) : new Vector2(local.x, local.z);
+
+        // Out of the room's plane, toward the camera's side: up on XZ, toward -Z on XY.
+        public Vector3 Normal => Plane == RoomPlane.XY ? Vector3.back : Vector3.up;
 
         // The centre of tile (col, row), relative to the room's centre. col 0 is the west edge, row 0 the south edge.
         public Vector3 TileCenter(int col, int row) =>
-            new Vector3((col - (Cols - 1) / 2f) * TileSize, 0f, (row - (Rows - 1) / 2f) * TileSize);
+            OnPlane((col - (Cols - 1) / 2f) * TileSize, (row - (Rows - 1) / 2f) * TileSize);
 
         // The tile under a position given relative to the room's centre. False when the position is outside the room.
         public bool TryGetTile(Vector3 local, out Vector2Int cell)
         {
-            cell = new Vector2Int(Mathf.FloorToInt(local.x / TileSize + Cols / 2f), Mathf.FloorToInt(local.z / TileSize + Rows / 2f));
+            Vector2 at = PlanePosition(local);
+            cell = new Vector2Int(Mathf.FloorToInt(at.x / TileSize + Cols / 2f), Mathf.FloorToInt(at.y / TileSize + Rows / 2f));
             return cell.x >= 0 && cell.y >= 0 && cell.x < Cols && cell.y < Rows;
         }
 
+        // The middle of one edge of the room, relative to its centre.
+        public Vector3 EdgeCenter(RoomDefBase.Side side) => side switch
+        {
+            RoomDefBase.Side.West => OnPlane(-RoomWidth / 2f, 0f),
+            RoomDefBase.Side.East => OnPlane(RoomWidth / 2f, 0f),
+            RoomDefBase.Side.North => OnPlane(0f, RoomDepth / 2f),
+            _ => OnPlane(0f, -RoomDepth / 2f),
+        };
+
         // 16:9 rooms with square tiles: fills a widescreen view exactly. Use tileSize to scale to your camera.
-        public static RoomGrid Widescreen(float tileSize = 1f) => new RoomGrid(32, 18, tileSize);
+        public static RoomGrid Widescreen(float tileSize = 1f, RoomPlane plane = RoomPlane.XZ) => new RoomGrid(32, 18, tileSize, plane);
 
         static RoomGrid current = new RoomGrid(10, 8, 1.5f);
 

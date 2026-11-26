@@ -1,0 +1,16 @@
+{
+  "name": "Devlander.RelicEngine.Samples.MinimalAdventure",
+  "rootNamespace": "Devlander.RelicEngine.Samples.MinimalAdventure",
+  "references": [
+    "Devlander.RelicEngine.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

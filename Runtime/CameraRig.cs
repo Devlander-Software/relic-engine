@@ -16,10 +16,16 @@ namespace Devlander.RelicEngine
         public float NearClip = 1f;
         public float FarClip = 80f;
         public Color Background = new Color(0.16f, 0.18f, 0.24f);
+
+        // An orthographic camera, usually for 2D games. OrthographicSize is half the view's height in world units; 0 fits
+        // a whole room of RoomGrid.Current in view, refitted on every room entered so a new window shape is picked up.
+        public bool Orthographic;
+        public float OrthographicSize;
     }
 
     // Camera that frames one room and slides to the next, like a screen scroll. Rendering extras (post-processing,
-    // depth of field) are the game's job: configure them on the camera after Create.
+    // depth of field) are the game's job: configure them on the camera after Create. On the XZ plane it looks down at
+    // Pitch (SideViewPitch in side-view rooms); on the XY plane it faces the room head-on along +Z with north up.
     [RequireComponent(typeof(Camera))]
     public class CameraRig : MonoBehaviour
     {
@@ -37,25 +43,36 @@ namespace Devlander.RelicEngine
         Vector3 from, to;
         Quaternion fromRot = Quaternion.identity, toRot = Quaternion.identity;
         float t = 1f;
+        Camera cam;
 
         public static CameraRig Create(Camera cam, CameraRigSettings settings = null)
         {
             settings ??= new CameraRigSettings();
-            cam.orthographic = false;
-            cam.fieldOfView = settings.Fov;
+            cam.orthographic = settings.Orthographic;
+            if (settings.Orthographic) cam.orthographicSize = settings.OrthographicSize > 0f ? settings.OrthographicSize : FitSize(cam.aspect);
+            else cam.fieldOfView = settings.Fov;
             cam.nearClipPlane = settings.NearClip;
             cam.farClipPlane = settings.FarClip;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = settings.Background;
-            cam.transform.rotation = Quaternion.Euler(settings.Pitch, 0f, 0f);
             var rig = cam.gameObject.AddComponent<CameraRig>();
             rig.Settings = settings;
+            rig.cam = cam;
+            cam.transform.rotation = rig.PoseFor(Vector3.zero, false).rot;
             rig.fromRot = rig.toRot = cam.transform.rotation;
             return rig;
         }
 
+        // The orthographic size that fits a whole room of RoomGrid.Current in a view of this aspect (width / height).
+        public static float FitSize(float aspect)
+        {
+            var grid = RoomGrid.Current;
+            return Mathf.Max(grid.RoomDepth / 2f, grid.RoomWidth / 2f / Mathf.Max(aspect, 0.01f));
+        }
+
         public void Snap(Vector3 focus, bool sideView = false)
         {
+            Refit();
             Focus = focus;
             SideView = sideView;
             (to, toRot) = PoseFor(focus, sideView);
@@ -73,6 +90,7 @@ namespace Devlander.RelicEngine
                 return;
             }
 
+            Refit();
             Focus = focus;
             SideView = sideView;
             from = transform.position;
@@ -98,8 +116,21 @@ namespace Devlander.RelicEngine
                 Quaternion.Slerp(fromRot, toRot, eased));
         }
 
+        // A fitted orthographic size follows the window's shape. A set size, or a perspective FOV, is left alone.
+        void Refit()
+        {
+            if (!Settings.Orthographic || Settings.OrthographicSize > 0f) return;
+            if (cam == null) cam = GetComponent<Camera>();
+            cam.orthographicSize = FitSize(cam.aspect);
+        }
+
         (Vector3 pos, Quaternion rot) PoseFor(Vector3 focus, bool sideView)
         {
+            if (RoomGrid.Current.Plane == RoomPlane.XY)
+            {
+                return (focus + new Vector3(0f, 0f, -Settings.Distance), Quaternion.identity);
+            }
+
             Quaternion rot = Quaternion.Euler(sideView ? Settings.SideViewPitch : Settings.Pitch, 0f, 0f);
             return (focus + rot * new Vector3(0f, 0f, -Settings.Distance), rot);
         }
