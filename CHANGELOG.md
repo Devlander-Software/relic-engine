@@ -4,7 +4,11 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-02
+
+Stable save ids and a versioned save model, a room build pipeline, per-world room grids, a click-to-paint room editor
+and tile legends. One breaking change: `DamageKind` is now a struct that games extend; see its migration note under
+Changed. `WarpPoint.WorldName` is deprecated. Still private; the API may change before 1.0.
 
 ### Added
 - A click-to-paint room editor (`relic-engine#26`, Q4). The room inspector has a Paint grid: a palette of the room's tiles in their `TileSet` colours (with descriptions as tooltips), click or drag to paint (a fast drag paints the cells in between), right-click to pick a cell's tile, each stroke one undo step (`Undo.RecordObject`, `EditorUtility.SetDirty`), and validation problems outlined on the cells they name. The `rows` field stays editable. `RoomPainter` holds the operations as plain static methods: `Paint`, `PaintLine`, `Line`, `Fit`, `TryGetTile` and `CellsNamedBy`. EditMode tests in `RoomPainterTests`.

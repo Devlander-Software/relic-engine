@@ -15,11 +15,11 @@ item below is done.
 - [x] **Documentation accurate.** README examples compile against the released API; troubleshooting reflects real errors.
       `ReadmeQuickStartTests` runs the quick start and fails if a public type is missing from the API reference.
 - [x] **Version and changelog finalized.** Set the release version in `package.json`, move the changelog entry out of
-      "Unreleased" with a date, tag the release. Done for 0.2.0 (2026-11-26): annotated tag `v0.2.0` and its GitHub
-      release. Repeat for the version that goes public.
-- [x] **Tests green.** EditMode tests pass on the supported Unity versions. 2026-11-26 on Unity 6000.5.4f1 (`package.json`
-      supports 6000.5 only), run locally: EditMode 154 passed, PlayMode 20 passed. CI hasn't run yet; check that it is green
-      before publishing.
+      "Unreleased" with a date, tag the release. Done for 0.2.0 (2026-11-26) and 0.3.0 (2026-12-02): annotated tags
+      `v0.2.0` and `v0.3.0` and their GitHub releases. Repeat for the version that goes public.
+- [x] **Tests green.** EditMode tests pass on the supported Unity versions. 2026-12-02 (0.3.0) on Unity 6000.5.4f1
+      (`package.json` supports 6000.5 only), run locally: EditMode 184 passed, PlayMode 20 passed. CI hasn't run yet;
+      check that it is green before publishing.
 - [ ] **Flip the switch.** Only then remove `"private": true` from `package.json` (this is the only metadata change needed).
 
 ## Documentation while private

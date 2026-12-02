@@ -5,7 +5,7 @@ readable item conditions (`sword | (seeds & boots)`), and the engine handles roo
 saves, doors, puzzles, dialogue and a "can the player actually finish this?" reachability check. Rendering, art, items
 and rules stay in your game.
 
-> Status: **0.2.0, private.** MIT licensed. The API may change before 1.0. See [PUBLISHING.md](PUBLISHING.md) before
+> Status: **0.3.0, private.** MIT licensed. The API may change before 1.0. See [PUBLISHING.md](PUBLISHING.md) before
 > making it public.
 
 ## What it does
@@ -60,13 +60,13 @@ is `../../relic-engine`.
 ```json
 {
   "dependencies": {
-    "com.devlander.relic-engine": "https://github.com/Devlander-Software/relic-engine.git#v0.2.0"
+    "com.devlander.relic-engine": "https://github.com/Devlander-Software/relic-engine.git#v0.3.0"
   }
 }
 ```
 
-`#v0.2.0` pins a release tag. Until the first release is tagged, leave the `#...` part off to follow `main`. No `?path=`
-is needed, and Git uses your own credentials.
+`#v0.3.0` pins a release tag; leave the `#...` part off to follow `main`. No `?path=` is needed, and Git uses your own
+credentials.
 
 The package uses Unity's built-in physics, 2D physics, audio, animation and JSON serialization modules, which
 `package.json` declares.
