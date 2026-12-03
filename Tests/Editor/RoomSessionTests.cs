@@ -176,6 +176,39 @@ namespace Devlander.RelicEngine.Tests
             Assert.AreSame(from, session.Leaving, "an edge crossing slides");
         }
 
+        // The tiles cover [-half, +half): a position exactly on the east or north edge is past the last tile, so it has
+        // crossed into the neighbour, and one exactly on the west or south edge is on the first tile, so it hasn't. Before,
+        // a climber that stopped exactly on the north edge had no tile under it and no exit either, and fell.
+        [Test]
+        public void ExactlyOnAnEdgeCrossesWhereTheTilesEnd()
+        {
+            var middle = Layout.Room("Middle", new[] { West, East, North, South }, start: true);
+            var world = Layout.World("Plus", 3, 3,
+                null, Layout.Room("South", new[] { North }), null,
+                Layout.Room("West", new[] { East }), middle, Layout.Room("East", new[] { West }),
+                null, Layout.Room("North", new[] { South }), null);
+            world.start = new Vector2Int(1, 1);
+            session.Build(world);
+            session.WarpToStart(world);
+            var center = session.Current.Center;
+            var onEast = center + new Vector3(5f, 0f, 0.5f);
+            var onNorth = center + new Vector3(0.5f, 0f, 4f);
+            var onWest = center + new Vector3(-5f, 0f, 0.5f);
+            var onSouth = center + new Vector3(0.5f, 0f, -4f);
+
+            Assert.IsTrue(session.TryFindExit(onEast, out var exit), "exactly on the east edge");
+            Assert.AreEqual(RoomDefBase.Side.East, exit.Side);
+            Assert.IsTrue(session.TryFindExit(onNorth, out exit), "exactly on the north edge");
+            Assert.AreEqual(RoomDefBase.Side.North, exit.Side);
+            Assert.IsFalse(session.TryFindExit(onWest, out _), "exactly on the west edge");
+            Assert.IsFalse(session.TryFindExit(onSouth, out _), "exactly on the south edge");
+
+            Assert.IsFalse(session.TryGetTile(onEast, out _), "no tile exactly on the east edge");
+            Assert.IsFalse(session.TryGetTile(onNorth, out _), "no tile exactly on the north edge");
+            Assert.IsTrue(session.TryGetTile(onWest, out var cell) && cell.x == 0, "the first column is exactly on the west edge");
+            Assert.IsTrue(session.TryGetTile(onSouth, out cell) && cell.y == 0, "the first row is exactly on the south edge");
+        }
+
         [Test]
         public void NoExitOffTheMapOrIntoAnEmptyCell()
         {

@@ -4,6 +4,11 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [semantic versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Edge exits agree with the tile grid (`relic-engine#29`, H5). A room's tiles cover `[-half, +half)`, so a position exactly on the east or north edge has no tile (`TileAt` returns a wall there), but `RoomSession.TryFindExit` only counted positions strictly past those edges. An actor that stopped exactly on the edge was in neither room. In Relic Hollow, climbers reaching a side-view room's top doorway sometimes landed exactly on it, lost the ladder and fell; it happens more at high frame rates and far from the origin, where positions snap to coarser steps. East and north exits now start on the edge itself. West and south are unchanged: a position exactly on those edges is on the first tile. EditMode test in `RoomSessionTests`.
+
 ## [0.3.0] - 2026-12-02
 
 Stable save ids and a versioned save model, a room build pipeline, per-world room grids, a click-to-paint room editor

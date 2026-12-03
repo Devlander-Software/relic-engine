@@ -285,6 +285,8 @@ namespace Devlander.RelicEngine
 
         // Whether a world position has crossed an edge of the current room into a built neighbour. Entry is the crossing
         // point carried over the edge and EntryInset inside the neighbour. Off the map or into an empty cell, false.
+        // The room's tiles cover [-half, +half) on each axis (RoomGrid.TryGetTile), so a position exactly on the east or
+        // north edge has already crossed it, and one exactly on the west or south edge is still on the first tile.
         public bool TryFindExit(Vector3 position, out RoomExit exit)
         {
             exit = default;
@@ -299,8 +301,8 @@ namespace Devlander.RelicEngine
             RoomDefBase.Side side;
             Vector3 entry;
             if (local.x < -halfW) { side = RoomDefBase.Side.West; entry = grid.OnPlane(halfW - inset, local.y); }
-            else if (local.x > halfW) { side = RoomDefBase.Side.East; entry = grid.OnPlane(-halfW + inset, local.y); }
-            else if (local.y > halfD) { side = RoomDefBase.Side.North; entry = grid.OnPlane(local.x, -halfD + inset); }
+            else if (local.x >= halfW) { side = RoomDefBase.Side.East; entry = grid.OnPlane(-halfW + inset, local.y); }
+            else if (local.y >= halfD) { side = RoomDefBase.Side.North; entry = grid.OnPlane(local.x, -halfD + inset); }
             else if (local.y < -halfD) { side = RoomDefBase.Side.South; entry = grid.OnPlane(local.x, halfD - inset); }
             else return false;
 
