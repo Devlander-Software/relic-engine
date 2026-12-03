@@ -143,6 +143,34 @@ namespace Devlander.RelicEngine.Tests
         }
 
         [Test]
+        public void DugIdsRoundTripAndOtherIdsDoNotParse()
+        {
+            var room = Layout.Room("Field", start: true);
+            var world = Layout.World("Plains", 1, 1, room);
+            string roomId = PersistentIds.ForRoom(world, room);
+            string id = PersistentIds.ForDug(roomId, 3, 4);
+            Assert.AreEqual("Plains/Field/dig/3,4", id, "the format saves have always used");
+
+            Assert.IsTrue(PersistentIds.TryParseDug(id, out string parsedRoom, out var cell));
+            Assert.AreEqual(roomId, parsedRoom);
+            Assert.AreEqual(new Vector2Int(3, 4), cell);
+            Assert.IsTrue(PersistentIds.TryParseDug("Plains/Field/dig/12,0", out _, out cell));
+            Assert.AreEqual(new Vector2Int(12, 0), cell);
+
+            foreach (var other in new[]
+                     {
+                         null, "", "Plains/Field/3,4", PersistentIds.ForDoor(roomId, North), "/dig/3,4", "Plains/Field/dig/",
+                         "Plains/Field/dig/3", "Plains/Field/dig/3,4,5", "Plains/Field/dig/a,4", "Plains/Field/dig/-1,4",
+                         "Plains/Field/dig/3, 4", "Plains/Field/dig/+3,4", "Plains/Field/dig/99999999999,4",
+                     })
+            {
+                Assert.IsFalse(PersistentIds.TryParseDug(other, out string none, out var noCell), $"\"{other}\" isn't a dug tile");
+                Assert.IsNull(none);
+                Assert.AreEqual(default(Vector2Int), noCell);
+            }
+        }
+
+        [Test]
         public void TilesSitOnTheGridsPlane()
         {
             RoomGrid.Current = new RoomGrid(10, 8, 1f, RoomPlane.XY);

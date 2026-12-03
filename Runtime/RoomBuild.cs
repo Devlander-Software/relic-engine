@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 
 namespace Devlander.RelicEngine
@@ -20,6 +21,31 @@ namespace Devlander.RelicEngine
 
         // "<world id>/<room id>/door-<side>": the door in one of a room's doorways.
         public static string ForDoor(string roomId, RoomDefBase.Side side) => $"{roomId}/door-{side}";
+
+        // "<world id>/<room id>/dig/<col>,<row>": a tile that has been dug.
+        public static string ForDug(string roomId, int col, int row) => $"{roomId}/dig/{col},{row}";
+
+        // Reads an id made by ForDug: the room's id ("<world id>/<room id>") and the dug cell. False for any other id,
+        // and for one whose cell isn't two non-negative whole numbers.
+        public static bool TryParseDug(string id, out string roomId, out Vector2Int cell)
+        {
+            roomId = null;
+            cell = default;
+            if (string.IsNullOrEmpty(id)) return false;
+            int at = id.IndexOf("/dig/", StringComparison.Ordinal);
+            if (at <= 0) return false;
+            string[] parts = id.Substring(at + "/dig/".Length).Split(',');
+            if (parts.Length != 2
+                || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int col)
+                || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int row))
+            {
+                return false;
+            }
+
+            roomId = id.Substring(0, at);
+            cell = new Vector2Int(col, row);
+            return true;
+        }
     }
 
     // One tile being built: where it is, what it is, and the id its saved state uses.

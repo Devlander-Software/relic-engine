@@ -408,6 +408,33 @@ namespace Devlander.RelicEngine
             }
         }
 
+        // Calls restore once for each dug cell (PersistentIds.ForDug) among doneIds that lies in a built room, with that
+        // room and the cell, so a game can draw its holes again after loading. Other ids, rooms that weren't built and
+        // cells outside the room's grid are skipped. Returns how many cells it restored.
+        public int RestoreDug(IEnumerable<string> doneIds, Action<RoomInstance, Vector2Int> restore)
+        {
+            if (restore == null) throw new ArgumentNullException(nameof(restore));
+            if (doneIds == null) return 0;
+
+            var byId = new Dictionary<string, RoomInstance>(StringComparer.Ordinal);
+            foreach (var room in AllRooms) byId[PersistentIds.ForRoom(room.World, room.Def)] = room;
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            int restored = 0;
+            foreach (var id in doneIds)
+            {
+                if (!PersistentIds.TryParseDug(id, out string roomId, out var cell)) continue;
+                if (!byId.TryGetValue(roomId, out var room)) continue;
+                var grid = room.World.Grid;
+                if (cell.x >= grid.Cols || cell.y >= grid.Rows) continue;
+                if (!seen.Add(PersistentIds.ForDug(roomId, cell.x, cell.y))) continue;   // once per cell
+                restore(room, cell);
+                restored++;
+            }
+
+            return restored;
+        }
+
         // The current room's tile cell under a world position. False outside the room, or before any room is entered.
         public bool TryGetTile(Vector3 position, out Vector2Int cell)
         {

@@ -7,6 +7,7 @@ All notable changes to this package are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Dug tiles (`relic-engine#31`, C8). `PersistentIds.ForDug(roomId, col, row)` builds the id a dug tile saves under, `<world id>/<room id>/dig/<col>,<row>` (the format Relic Hollow has always saved), and `PersistentIds.TryParseDug(id, out roomId, out cell)` reads one back, rejecting other ids and cells that aren't two non-negative whole numbers. `RoomSession.RestoreDug(doneIds, restore)` calls `restore(room, cell)` once per dug cell of a built room, skipping other ids, rooms that weren't built and cells off the room's grid, and returns how many it restored. EditMode tests in `RoomBuildTests` (the id round trip, malformed ids) and `RoomSessionTests` (the callback).
 - Discovered warp points in the save model (`relic-engine#30`, C7). `AdventureSaveState` has a `warps` list of discovered `WarpPoint` ids. `WarpRegistry.CaptureState(state)` writes the discovered ids in registration order, and `RestoreState(state)` replaces what has been discovered with the ids the save lists, skipping ids with no registered point (a room or world removed since), and returns how many it restored. Saves written before the field load with an empty list. Relic Hollow used to keep these as `warp:<id>` story flags; its format version 2 moves them over in a `SaveMigrator` step. The README's save use case and API table cover it. EditMode tests in `WarpSongTests` (the round trip, unknown ids) and `SaveStateTests` (a step moving flags into `warps`).
 
 ### Fixed

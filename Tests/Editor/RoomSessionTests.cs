@@ -210,6 +210,38 @@ namespace Devlander.RelicEngine.Tests
         }
 
         [Test]
+        public void RestoreDugCallsBackOncePerDugCellOfABuiltRoom()
+        {
+            var world = TwoRooms(out var a, out var b);
+            var unbuilt = Layout.World("Elsewhere", 1, 1, Layout.Room("Far", start: true));
+            session.Build(world);
+            string aId = PersistentIds.ForRoom(world, a), bId = PersistentIds.ForRoom(world, b);
+            var done = new List<string>
+            {
+                PersistentIds.ForDug(aId, 2, 3),
+                PersistentIds.ForTile(aId, 2, 3),                                       // a chest, not a hole
+                PersistentIds.ForDug(bId, 0, 7),
+                PersistentIds.ForDug(aId, 2, 3),                                        // listed twice
+                PersistentIds.ForDug(PersistentIds.ForRoom(unbuilt, unbuilt.GetRoom(0, 0)), 1, 1),   // a world not built
+                PersistentIds.ForDug(aId, 10, 0),                                       // off the 10 x 8 grid
+                aId + "/dig/x,1",
+            };
+
+            var calls = new List<(RoomInstance room, Vector2Int cell)>();
+            int restored = session.RestoreDug(done, (room, cell) => calls.Add((room, cell)));
+
+            Assert.AreEqual(2, restored);
+            Assert.AreEqual(2, calls.Count);
+            Assert.AreSame(a, calls[0].room.Def);
+            Assert.AreEqual(new Vector2Int(2, 3), calls[0].cell);
+            Assert.AreSame(b, calls[1].room.Def);
+            Assert.AreEqual(new Vector2Int(0, 7), calls[1].cell);
+
+            Assert.AreEqual(0, session.RestoreDug(null, (room, cell) => calls.Add((room, cell))));
+            Assert.Throws<ArgumentNullException>(() => session.RestoreDug(done, null));
+        }
+
+        [Test]
         public void NoExitOffTheMapOrIntoAnEmptyCell()
         {
             var only = Layout.Room("Only", new[] { East, North }, start: true);

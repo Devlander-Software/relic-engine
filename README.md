@@ -278,14 +278,14 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 
 | Type | Purpose |
 |---|---|
-| `RoomSession` | Builds every room of a set of worlds and runs the loop: edge exits, camera slides, stairs, warps and save references. |
+| `RoomSession` | Builds every room of a set of worlds and runs the loop: edge exits, camera slides, stairs, warps and save references. `RestoreDug` calls back once per dug tile of a built room, for redrawing holes after a load. |
 | `IRoomFactory` | Your code that fills a room's root object with its tiles, doors and props. |
 | `RoomInstance` | One built room: its world, data, grid cell, centre and root object. |
 | `RoomExit` | An edge crossing: the side, the room beyond and where to arrive in it. |
 | `RoomSessionSettings` | Entry inset, spacing between worlds, and the slide time used without a `CameraRig`. |
 | `RoomBuildPipeline`, `RoomBuildSettings`, `RoomBuildResult` | Builds a room under its root: one door per doorway through `Door.Create` and your `IDoorHost`, then every tile through a registry. The result lists the doors and the tiles with no builder. |
 | `TileBuilderRegistry`, `TileBuildContext` | Which code builds each tile character, and what a builder gets: world, room, root, column, row, position and persistent id. |
-| `PersistentIds` | The id formats saves use: `<world id>/<room id>/<col>,<row>` for tiles and `<world id>/<room id>/door-<side>` for doors. |
+| `PersistentIds` | The id formats saves use: `<world id>/<room id>/<col>,<row>` for tiles, `<world id>/<room id>/door-<side>` for doors and `<world id>/<room id>/dig/<col>,<row>` for dug tiles (`ForDug`, read back with `TryParseDug`). |
 
 **Conditions and items**
 
