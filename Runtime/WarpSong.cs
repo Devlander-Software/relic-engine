@@ -232,6 +232,34 @@ namespace Devlander.RelicEngine
             return true;
         }
 
+        // Writes the discovered warp points into a save (AdventureSaveState.warps), in the order they were registered.
+        // An id discovered without a registered point isn't written.
+        public void CaptureState(AdventureSaveState state)
+        {
+            if (state == null) throw new ArgumentNullException(nameof(state));
+            state.warps = new List<string>();
+            for (int i = 0; i < points.Count; i++)
+            {
+                if (discovered.Contains(points[i].Id)) state.warps.Add(points[i].Id);
+            }
+        }
+
+        // Replaces what has been discovered with the warp points a save lists, and returns how many it restored. Register
+        // the points first: an id with no registered point (its room or world was removed since the save) is skipped.
+        public int RestoreState(AdventureSaveState state)
+        {
+            if (state == null) throw new ArgumentNullException(nameof(state));
+            discovered.Clear();
+            if (state.warps == null) return 0;
+            int restored = 0;
+            foreach (var id in state.warps)
+            {
+                if (!string.IsNullOrEmpty(id) && indexById.ContainsKey(id) && discovered.Add(id)) restored++;
+            }
+
+            return restored;
+        }
+
         public void RestoreDiscovered(IEnumerable<string> ids)
         {
             discovered.Clear();

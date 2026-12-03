@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -19,6 +20,60 @@ namespace Devlander.RelicEngine.Tests
                 LastMelody = melodyId;
                 return Result;
             }
+        }
+
+        static WarpRegistry ThreeStones()
+        {
+            var reg = new WarpRegistry();
+            reg.Register(new WarpPoint("Overworld/Meadow/1,1", "Meadow", "Overworld", new Vector2Int(1, 1), new Vector2Int(1, 1), Vector3.zero));
+            reg.Register(new WarpPoint("Sunken Vault/Entry/1,1", "Entry", "Sunken Vault", new Vector2Int(1, 0), new Vector2Int(1, 1), Vector3.zero));
+            reg.Register(new WarpPoint("Gale Spire/Entry/1,1", "Spire", "Gale Spire", new Vector2Int(1, 0), new Vector2Int(1, 1), Vector3.zero));
+            return reg;
+        }
+
+        [Test]
+        public void WarpRegistry_DiscoveredPointsRoundTripThroughASave()
+        {
+            var reg = ThreeStones();
+            reg.Discover("Gale Spire/Entry/1,1");
+            reg.Discover("Overworld/Meadow/1,1");
+            var save = new AdventureSaveState();
+            reg.CaptureState(save);
+            CollectionAssert.AreEqual(new[] { "Overworld/Meadow/1,1", "Gale Spire/Entry/1,1" }, save.warps,
+                "the discovered ids, in the order the points were registered");
+
+            var loaded = JsonUtility.FromJson<AdventureSaveState>(JsonUtility.ToJson(save));
+            var fresh = ThreeStones();
+            fresh.Discover("Sunken Vault/Entry/1,1");   // restoring replaces what was discovered before
+            Assert.AreEqual(2, fresh.RestoreState(loaded));
+            Assert.IsTrue(fresh.IsDiscovered("Overworld/Meadow/1,1"));
+            Assert.IsTrue(fresh.IsDiscovered("Gale Spire/Entry/1,1"));
+            Assert.IsFalse(fresh.IsDiscovered("Sunken Vault/Entry/1,1"));
+            Assert.AreEqual(2, fresh.DiscoveredCount);
+
+            var none = new AdventureSaveState();
+            new WarpRegistry().CaptureState(none);
+            Assert.IsNotNull(none.warps);
+            Assert.IsEmpty(none.warps, "nothing discovered saves an empty list");
+        }
+
+        [Test]
+        public void WarpRegistry_RestoreSkipsIdsWithNoRegisteredPoint()
+        {
+            var reg = ThreeStones();
+            var save = new AdventureSaveState
+            {
+                warps = new List<string> { "Overworld/Meadow/1,1", "Removed World/Room/2,2", "", null, "Overworld/Meadow/1,1" },
+            };
+
+            Assert.AreEqual(1, reg.RestoreState(save), "unknown, empty and repeated ids don't count");
+            Assert.AreEqual(1, reg.DiscoveredCount);
+            Assert.IsFalse(reg.IsDiscovered("Removed World/Room/2,2"));
+
+            Assert.AreEqual(0, reg.RestoreState(new AdventureSaveState { warps = null }), "a save without the list restores nothing");
+            Assert.AreEqual(0, reg.DiscoveredCount);
+            Assert.Throws<System.ArgumentNullException>(() => reg.CaptureState(null));
+            Assert.Throws<System.ArgumentNullException>(() => reg.RestoreState(null));
         }
 
         [Test]

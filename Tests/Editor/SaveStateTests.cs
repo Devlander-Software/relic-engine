@@ -120,6 +120,33 @@ namespace Devlander.RelicEngine.Tests
             Assert.Throws<ArgumentNullException>(() => items.CaptureState(null));
         }
 
+        // How a game moves data into a field added later: here, a version 1 save kept discovered warps as "warp:<id>" story
+        // flags, and the step to version 2 moves them into warps.
+        [Test]
+        public void AStepCanMoveFlagsIntoTheWarpList()
+        {
+            var migrator = new SaveMigrator<TestSave>(2).Add(1, s =>
+            {
+                foreach (var flag in s.flags)
+                {
+                    if (flag.StartsWith("warp:", StringComparison.Ordinal)) s.warps.Add(flag.Substring("warp:".Length));
+                }
+
+                s.flags.RemoveAll(f => f.StartsWith("warp:", StringComparison.Ordinal));
+            });
+            File.WriteAllText(file.Path, "{\"version\":1,\"flags\":[\"met-elder\",\"warp:Overworld/Meadow/1,1\",\"warp:Vault/Entry/1,1\"]}");
+
+            var loaded = migrator.Load(file);
+            Assert.AreEqual(2, loaded.version);
+            CollectionAssert.AreEqual(new[] { "met-elder" }, loaded.flags);
+            CollectionAssert.AreEqual(new[] { "Overworld/Meadow/1,1", "Vault/Entry/1,1" }, loaded.warps,
+                "a version 1 save, which has no warps key, loads with an empty list for the step to fill");
+
+            var reg = new WarpRegistry();
+            reg.Register(new WarpPoint("Overworld/Meadow/1,1", "Meadow", "Overworld", new Vector2Int(1, 1), new Vector2Int(1, 1), Vector3.zero));
+            Assert.AreEqual(1, reg.RestoreState(loaded), "only the registered stone restores");
+        }
+
         [Test]
         public void StepsRunInOrderFromTheSavedVersion()
         {

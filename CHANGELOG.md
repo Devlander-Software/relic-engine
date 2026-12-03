@@ -6,6 +6,9 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Discovered warp points in the save model (`relic-engine#30`, C7). `AdventureSaveState` has a `warps` list of discovered `WarpPoint` ids. `WarpRegistry.CaptureState(state)` writes the discovered ids in registration order, and `RestoreState(state)` replaces what has been discovered with the ids the save lists, skipping ids with no registered point (a room or world removed since), and returns how many it restored. Saves written before the field load with an empty list. Relic Hollow used to keep these as `warp:<id>` story flags; its format version 2 moves them over in a `SaveMigrator` step. The README's save use case and API table cover it. EditMode tests in `WarpSongTests` (the round trip, unknown ids) and `SaveStateTests` (a step moving flags into `warps`).
+
 ### Fixed
 - Edge exits agree with the tile grid (`relic-engine#29`, H5). A room's tiles cover `[-half, +half)`, so a position exactly on the east or north edge has no tile (`TileAt` returns a wall there), but `RoomSession.TryFindExit` only counted positions strictly past those edges. An actor that stopped exactly on the edge was in neither room. In Relic Hollow, climbers reaching a side-view room's top doorway sometimes landed exactly on it, lost the ladder and fell; it happens more at high frame rates and far from the origin, where positions snap to coarser steps. East and north exits now start on the edge itself. West and south are unchanged: a position exactly on those edges is on the first tile. EditMode test in `RoomSessionTests`.
 

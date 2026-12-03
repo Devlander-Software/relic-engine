@@ -13,9 +13,9 @@ namespace Devlander.RelicEngine
     }
 
     // The part of a save every adventure needs: item counts, story flags, per-world counters, visited rooms, which
-    // Persistent objects are done, where to continue and the stairs back up. Derive a [Serializable] class from it for
-    // your game's own fields (coins, health...) and save it with a SaveMigrator, which stamps the version. The field
-    // names are the JSON keys, so keep them.
+    // Persistent objects are done, discovered warp points, where to continue and the stairs back up. Derive a
+    // [Serializable] class from it for your game's own fields (coins, health...) and save it with a SaveMigrator, which
+    // stamps the version. The field names are the JSON keys, so keep them.
     [Serializable]
     public class AdventureSaveState
     {
@@ -26,6 +26,7 @@ namespace Devlander.RelicEngine
         public List<string> dungeon = new List<string>();        // per-world counters: "<world id>|<item>=<count>"
         public List<string> visited = new List<string>();        // visited rooms: "<world id>|<x>,<y>"
         public List<string> done = new List<string>();           // ids of Persistent objects that are done
+        public List<string> warps = new List<string>();          // discovered WarpPoint ids (WarpRegistry.CaptureState)
         public RoomRef room;                                     // where to continue
         public List<RoomRef> stairsBack = new List<RoomRef>();   // where each stairs up leads, innermost last
     }

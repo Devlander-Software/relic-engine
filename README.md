@@ -231,9 +231,11 @@ The first five use cases below each name the sample file that shows them.
   `Persistent.RestoreAll(roomRoots, doneIds)`. `LootContainerBase` and the other bases mark themselves done when used.
 - Save and load an adventure: derive a `[Serializable]` class from `AdventureSaveState` for your own fields (coins,
   health), and keep one `SaveMigrator<T>` with the format's version. To save, fill your fields, call
-  `inventory.CaptureState(save)`, set `done`, `room` and `stairsBack` (`RoomSession.CurrentRef` and `SaveStairs`), and
-  call `migrator.Save(saveFile, save)`. To load, `migrator.Load(saveFile)`, then `inventory.RestoreState(save)` and
-  `Persistent.RestoreAll`. When the format changes, raise the version and `Add` a step from the old version.
+  `inventory.CaptureState(save)` and `warpRegistry.CaptureState(save)` (discovered warp points go in `warps`), set
+  `done`, `room` and `stairsBack` (`RoomSession.CurrentRef` and `SaveStairs`), and call `migrator.Save(saveFile, save)`.
+  To load, `migrator.Load(saveFile)`, then `inventory.RestoreState(save)`, `warpRegistry.RestoreState(save)` (after
+  registering the warp points) and `Persistent.RestoreAll`. When the format changes, raise the version and `Add` a step
+  from the old version.
 - Rename a world or room without breaking saves: the engine's save keys (visited rooms, dungeon counters, `RoomRef`
   and warp ids) use `WorldDefBase.Id` and `RoomDefBase.Id`, which are the asset name while the `id` field is blank. Set
   `id` to the current name, then rename the asset. Build your own keys from `Id` as well. The world inspector reports
@@ -305,7 +307,7 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 | Type | Purpose |
 |---|---|
 | `SaveFile` | One save slot as JSON, written so a crash never loses the last good save. |
-| `AdventureSaveState`, `SavedItem` | What every adventure saves: items, flags, per-world counters, visited rooms, done ids, the room and the stairs. Derive it for your game's own fields. `Inventory.CaptureState` and `RestoreState` fill and read it. |
+| `AdventureSaveState`, `SavedItem` | What every adventure saves: items, flags, per-world counters, visited rooms, done ids, discovered warp points (`warps`), the room and the stairs. Derive it for your game's own fields. `Inventory.CaptureState` and `RestoreState` fill and read it, and `WarpRegistry.CaptureState` and `RestoreState` do the same for `warps`. |
 | `SaveMigrator<T>` | The save format's version and the steps that bring older saves up to date. `Load` migrates as it loads, `Save` stamps the version, and a save from a newer build loads with a warning. |
 | `RoomRef` | A saved spot: world id, room cell and position in the room. |
 | `Persistent`, `IPersistenceHost`, `IPersistentRestorable` | Marks an object whose change (opened, broken, collected) is saved, and restores it on load; `Persistent.RestoreAll` restores every done one under a set of roots. |
@@ -364,7 +366,7 @@ type is listed here; `ReadmeQuickStartTests` fails if one is missing.
 | Type | Purpose |
 |---|---|
 | `DungeonMapState`, `DungeonCellState`, `DungeonRoomMarkers` | A world's map grid from visited rooms, map and compass items, and room markers. |
-| `WarpRegistry`, `WarpPoint` | Warp points across worlds, which ones have been discovered, and cycling between them. |
+| `WarpRegistry`, `WarpPoint` | Warp points across worlds, which ones have been discovered, and cycling between them. `CaptureState` writes the discovered ids into a save's `warps`; `RestoreState` reads them back, skipping ids with no registered point, and returns how many it restored. |
 | `ISongTrigger`, `SongTriggerUtility` | Objects that react when an instrument is played nearby (3D physics only). |
 
 **Camera, sound and animation**
