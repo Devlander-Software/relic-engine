@@ -1,16 +1,20 @@
-using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Devlander.RelicEngine.Samples.MinimalAdventure
 {
     // The whole sample game. Add it to an empty GameObject in an empty scene and press Play, or use
-    // Tools > Relic Engine > Samples > Play Minimal Adventure. Everything is built in code: the rooms (through a
-    // RoomSession, which also slides the camera between them), a light, a player capsule, a key chest, a locked door and
-    // a treasure chest. Before building, it runs the same reachability check as Tools > Relic Engine > Samples > Check
-    // Minimal Adventure and logs the result.
+    // Tools > Relic Engine > Samples > Play Minimal Adventure (or Continue Minimal Adventure). Everything is built in code:
+    // the rooms (through a RoomSession, which also slides the camera between them, and RoomBuildPipeline), a light, a
+    // player capsule, a key chest, a locked door and a treasure chest. Before building, it runs the same check as
+    // Tools > Relic Engine > Samples > Check Minimal Adventure and logs the result.
+    //
+    // It saves every time a room is entered (MinimalSaves): the items held, the opened chests and unlocked doors
+    // (Persistent ids, with this component as Persistent.Host), the room, and the time played. With continueSave set it
+    // loads that save instead of starting over.
     //
     // It sets RoomGrid.Current to the sample's 10 x 8 grid while it runs and puts the previous grid back when destroyed.
-    public sealed class MinimalAdventureBootstrap : MonoBehaviour, IRoomFactory, IDoorHost
+    public sealed class MinimalAdventureBootstrap : MonoBehaviour, IRoomFactory, IDoorHost, IChestOwner, IPersistenceHost
     {
         public const string MoveUp = "MoveUp", MoveDown = "MoveDown", MoveLeft = "MoveLeft", MoveRight = "MoveRight";
         public const string Interact = "Interact";
@@ -19,11 +23,10 @@ namespace Devlander.RelicEngine.Samples.MinimalAdventure
         const float Reach = 1.6f;
 
         static readonly Color FloorColor = new Color(0.36f, 0.46f, 0.32f);
-        static readonly Color WallColor = new Color(0.45f, 0.45f, 0.5f);
-        static readonly Color WoodColor = new Color(0.55f, 0.36f, 0.2f);
-        static readonly Color LidColor = new Color(0.75f, 0.55f, 0.25f);
-        static readonly Color DoorColor = new Color(0.4f, 0.22f, 0.12f);
         static readonly Color PlayerColor = new Color(0.25f, 0.55f, 0.95f);
+
+        [Tooltip("Load the sample's save when play starts instead of starting over. Continue Minimal Adventure sets it.")]
+        public bool continueSave;
 
         public InputBindings Controls { get; private set; }
         public Inventory Items { get; } = new Inventory(MinimalItems.Instance);
@@ -31,8 +34,10 @@ namespace Devlander.RelicEngine.Samples.MinimalAdventure
         public MinimalPlayer Player { get; private set; }
         public CompletionReport Report { get; private set; }
         public string Message { get; private set; } = "Find the key.";
+        public float SecondsPlayed { get; private set; }
         public bool Won => Items.Has(MinimalItems.Treasure);
 
+        readonly HashSet<string> done = new HashSet<string>();
         MinimalWorld world;
         RoomGrid previousGrid;
         CharacterController body;
@@ -46,7 +51,7 @@ namespace Devlander.RelicEngine.Samples.MinimalAdventure
 
             world = MinimalAdventureWorld.Build();
             Report = MinimalAdventureWorld.Check(world);
-            if (Report.Completable) Debug.Log($"Minimal Adventure is {Report}");
+            if (Report.Passed) Debug.Log($"Minimal Adventure is {Report}");
             else Debug.LogError($"Minimal Adventure is {Report}");
 
             if (FindAnyObjectByType<Light>() == null)
@@ -58,14 +63,27 @@ namespace Devlander.RelicEngine.Samples.MinimalAdventure
 
             var cam = Camera.main != null ? Camera.main : new GameObject("Main Camera") { tag = "MainCamera" }.AddComponent<Camera>();
             Player = CreatePlayer();
+            Persistent.Host = this;   // chests and doors report here when they're opened
             Session = new RoomSession(this, CameraRig.Create(cam));
-            Session.RoomEntered += (left, entered) => PlacePlayer(Session.EntryPosition);
+            Session.RoomEntered += (left, entered) =>
+            {
+                PlacePlayer(Session.EntryPosition);
+                SaveNow();
+            };
             Session.Build(world);
-            Session.WarpToStart(world);
+            if (!continueSave || !TryContinue()) StartNew();
+        }
+
+        void Start()
+        {
+            // Persistent.Host is one static. Claim it again in case a game in the same project boots itself in every scene
+            // and set it in its own Awake, after this one; otherwise opened chests and doors would be reported to that game.
+            Persistent.Host = this;
         }
 
         void Update()
         {
+            SecondsPlayed += Time.deltaTime;
             Session.Tick(Time.deltaTime);
             Move(Controls.GetMoveVector(MoveLeft, MoveRight, MoveDown, MoveUp), Time.deltaTime);
             if (Controls.WasPressed(Interact)) TryInteract();
@@ -75,6 +93,7 @@ namespace Devlander.RelicEngine.Samples.MinimalAdventure
 
         void OnDestroy()
         {
+            if (ReferenceEquals(Persistent.Host, this)) Persistent.Host = null;
             Session?.Clear();
             MinimalAdventureWorld.Destroy(world);
             if (previousGrid != null) RoomGrid.Current = previousGrid;
@@ -84,11 +103,62 @@ namespace Devlander.RelicEngine.Samples.MinimalAdventure
         {
             string move = Controls.GetMoveLabel(MoveUp, MoveDown, MoveLeft, MoveRight);
             string use = Controls.GetCombinedLabel(Interact, includeGamepad: true);
-            GUI.Label(new Rect(12f, 10f, 800f, 24f), $"Key: {Items.Count(MinimalItems.Key)}    Treasure: {(Won ? "found!" : "not yet")}");
-            GUI.Label(new Rect(12f, 32f, 800f, 24f), $"Move: {move} or the left stick    Use: {use}");
+            int seconds = Mathf.FloorToInt(SecondsPlayed);
+            GUI.Label(new Rect(12f, 10f, 800f, 24f),
+                $"Key: {Items.Count(MinimalItems.Key)}    Treasure: {(Won ? "found!" : "not yet")}    Time: {seconds / 60}:{seconds % 60:00}");
+            GUI.Label(new Rect(12f, 32f, 800f, 24f), $"Move: {move} or the left stick    Use: {use}    Saves each time you enter a room");
             if (!string.IsNullOrEmpty(prompt)) GUI.Label(new Rect(12f, Screen.height - 56f, 800f, 24f), prompt);
             GUI.Label(new Rect(12f, Screen.height - 32f, 800f, 24f), Message);
         }
+
+        // A new game: nothing held, nothing opened, in the start room. Entering it writes the save.
+        public void StartNew()
+        {
+            Items.Clear();
+            done.Clear();
+            SecondsPlayed = 0f;
+            Message = "Find the key.";
+            Session.WarpToStart(world);
+        }
+
+        // Loads the sample's save into the freshly built rooms: the items, the opened chests and unlocked doors
+        // (Persistent.RestoreAll), the time played and the room it was saved in. False when there's no save.
+        public bool TryContinue()
+        {
+            var save = MinimalSaves.Load();
+            if (save == null) return false;
+
+            Items.RestoreState(save);
+            done.Clear();
+            if (save.done != null) done.UnionWith(save.done);
+            Persistent.RestoreAll(RoomRoots(), done);
+            SecondsPlayed = save.secondsPlayed;
+            Message = Won ? "Welcome back. You already found the treasure."
+                : Items.Has(MinimalItems.Key) ? "Welcome back. You have the key." : "Welcome back. Find the key.";
+            if (!Session.TryEnter(save.room)) Session.WarpToStart(world);
+            return true;
+        }
+
+        // Saves the items, what's done (opened chests, unlocked doors), the room and the time played. Called each time a
+        // room is entered, so Continue starts at the last room's entrance.
+        public void SaveNow()
+        {
+            var save = new MinimalSave { secondsPlayed = SecondsPlayed };
+            Items.CaptureState(save);
+            save.done = new List<string>(done);
+            save.room = Session.CurrentRef();
+            save.stairsBack = Session.SaveStairs();
+            MinimalSaves.Save(save);
+        }
+
+        IEnumerable<GameObject> RoomRoots()
+        {
+            foreach (var room in Session.AllRooms) yield return room.Root;
+        }
+
+        // IPersistenceHost: chests and doors mark their ids done here when opened.
+        void IPersistenceHost.MarkDone(string id) => done.Add(id);
+        bool IPersistenceHost.IsDone(string id) => done.Contains(id);
 
         // Walks the player: x east, y north, at most one unit of direction.
         public void Move(Vector2 direction, float dt)
@@ -112,7 +182,7 @@ namespace Devlander.RelicEngine.Samples.MinimalAdventure
             return target != null && target.Interact(Player);
         }
 
-        // A chest's reward.
+        // IChestOwner: a chest's reward.
         public void Give(int item)
         {
             Items.Add(item);
@@ -166,63 +236,15 @@ namespace Devlander.RelicEngine.Samples.MinimalAdventure
             return best;
         }
 
-        // IRoomFactory: what each tile looks like. The session has already placed room.Root at the room's centre.
+        // IRoomFactory: the session has already placed room.Root at the room's centre. A floor slab, then every tile and
+        // door through RoomBuildPipeline (MinimalAdventureWorld.BuildRoom), which gives chests and locked doors their
+        // Persistent ids.
         void IRoomFactory.Build(RoomInstance room)
         {
             var grid = RoomGrid.Current;
             var root = room.Root.transform;
-            Shape(root, "Floor", new Vector3(0f, -0.05f, 0f), new Vector3(grid.RoomWidth, 0.1f, grid.RoomDepth), FloorColor, solid: false);
-
-            for (int c = 0; c < grid.Cols; c++)
-            {
-                for (int r = 0; r < grid.Rows; r++)
-                {
-                    char tile = room.Def.At(c, r);
-                    Vector3 at = grid.TileCenter(c, r);
-                    if (tile == RoomDefBase.Wall)
-                    {
-                        Shape(root, "Wall", at + Vector3.up * (grid.TileSize / 2f), Vector3.one * grid.TileSize, WallColor, solid: true);
-                    }
-                    else if (MinimalRoom.ItemIn(tile) != Inventory.NoItem)
-                    {
-                        CreateChest(root, at, MinimalRoom.ItemIn(tile));
-                    }
-                }
-            }
-
-            // A door fills both tiles of its doorway, so make one per side rather than one per tile.
-            foreach (RoomDefBase.Side side in Enum.GetValues(typeof(RoomDefBase.Side)))
-            {
-                if (room.Def.TryGetDoor(side, out char door) && door == RoomDefBase.LockedDoor)
-                {
-                    Door.Create(root, DoorKind.Locked, side, this, 0,
-                        build => Shape(build.Model, "Planks", new Vector3(0f, build.TileSize / 2f, 0f), build.Size, DoorColor, solid: false));
-                }
-            }
-        }
-
-        void CreateChest(Transform root, Vector3 at, int item)
-        {
-            var chest = new GameObject("Chest").transform;
-            chest.SetParent(root, false);
-            chest.localPosition = at;
-            Shape(chest, "Base", new Vector3(0f, 0.3f, 0f), new Vector3(1f, 0.6f, 0.8f), WoodColor, solid: true);
-            var hinge = new GameObject("Hinge").transform;
-            hinge.SetParent(chest, false);
-            hinge.localPosition = new Vector3(0f, 0.6f, 0.4f);   // the top of the back edge
-            Shape(hinge, "Lid", new Vector3(0f, 0.1f, -0.4f), new Vector3(1.05f, 0.2f, 0.85f), LidColor, solid: false);
-            chest.gameObject.AddComponent<MinimalChest>().Setup(this, item, hinge);
-        }
-
-        static void Shape(Transform parent, string name, Vector3 localPosition, Vector3 size, Color color, bool solid)
-        {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            if (!solid) DestroyImmediate(go.GetComponent<Collider>());
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPosition;
-            go.transform.localScale = size;
-            go.GetComponent<Renderer>().material.color = color;
+            MinimalAdventureWorld.Shape(root, "Floor", new Vector3(0f, -0.05f, 0f), new Vector3(grid.RoomWidth, 0.1f, grid.RoomDepth), FloorColor, solid: false);
+            MinimalAdventureWorld.BuildRoom(room.World, room.Def, root, this, this);
         }
 
         // The interact key as the HUD shows it ("E"), which follows any remapping.

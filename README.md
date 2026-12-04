@@ -189,15 +189,17 @@ To use a different verb or a direct condition, override the property.
 
 **Minimal Adventure** is a two-room adventure built entirely in code, with no scenes, prefabs or art: open a chest for
 the key, unlock the door, and find the treasure in the next room. Import it from the Samples tab of Devlander Relic
-Engine in Package Manager, then use **Tools > Relic Engine > Samples > Play Minimal Adventure**. **Check Minimal
-Adventure** runs its reachability check. For CI, this exits with 0 when the world can be finished:
+Engine in Package Manager, then use **Tools > Relic Engine > Samples > Play Minimal Adventure**. It saves each time a
+room is entered, and **Continue Minimal Adventure** picks up from that save. **Check Minimal Adventure** runs its
+reachability check and a save round trip. For CI, this exits with 0 when the world can be finished and the save keeps
+an opened chest:
 
 ```sh
 Unity -batchmode -nographics -projectPath <your project> \
   -executeMethod Devlander.RelicEngine.Samples.MinimalAdventure.Editor.MinimalAdventureMenu.CheckAndExit
 ```
 
-The first five use cases below each name the sample file that shows them.
+The use cases below that the sample shows name the sample file to look at.
 
 ## Common use cases
 
@@ -222,20 +224,21 @@ The first five use cases below each name the sample file that shows them.
   `IRoomFactory.Build`. It places each tile at `RoomGrid.Current.TileCenter` on either plane, builds one door per doorway
   through `settings.DoorHost`, saves locked and boss doors, and hands each builder the tile's `PersistentId` for saved
   objects. `settings.EachTile` runs for every tile first (floors). `RoomBuildPipeline.FindUnknownTiles` lets a test
-  check that every tile of every room has a builder. `MinimalAdventureBootstrap` does the same by hand.
+  check that every tile of every room has a builder. See `MinimalAdventureWorld.BuildRoom`.
 - Make a room's shutters wait for a puzzle: give the room objects that implement `IRoomRequirement` (or derive from
   `PuzzleTriggerBase`), and have `IDoorHost.IsShutterClosed(roomRoot)` return true while the player is in that room and
   `RoomPuzzle.AllRequirementsMet(roomRoot)` is false. Add your own checks, such as enemies left.
 - Keep a chest open after loading: give it a `Persistent` with an id unique to its tile (`Persistent.Add(go, id)`, for
   example `$"{world.Id}/{room.Id}/{col},{row}"`) and set `Persistent.Host` to your save manager. On load, call
   `Persistent.RestoreAll(roomRoots, doneIds)`. `LootContainerBase` and the other bases mark themselves done when used.
+  See `MinimalAdventureWorld.BuildRoom` (ids from `RoomBuildPipeline`) and `MinimalAdventureBootstrap.TryContinue`.
 - Save and load an adventure: derive a `[Serializable]` class from `AdventureSaveState` for your own fields (coins,
   health), and keep one `SaveMigrator<T>` with the format's version. To save, fill your fields, call
   `inventory.CaptureState(save)` and `warpRegistry.CaptureState(save)` (discovered warp points go in `warps`), set
   `done`, `room` and `stairsBack` (`RoomSession.CurrentRef` and `SaveStairs`), and call `migrator.Save(saveFile, save)`.
   To load, `migrator.Load(saveFile)`, then `inventory.RestoreState(save)`, `warpRegistry.RestoreState(save)` (after
   registering the warp points) and `Persistent.RestoreAll`. When the format changes, raise the version and `Add` a step
-  from the old version.
+  from the old version. See `MinimalSaves` and `MinimalAdventureBootstrap.SaveNow` and `TryContinue`.
 - Rename a world or room without breaking saves: the engine's save keys (visited rooms, dungeon counters, `RoomRef`
   and warp ids) use `WorldDefBase.Id` and `RoomDefBase.Id`, which are the asset name while the `id` field is blank. Set
   `id` to the current name, then rename the asset. Build your own keys from `Id` as well. The world inspector reports
