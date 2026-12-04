@@ -5,10 +5,14 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // The Persistent ids saves use, in the formats every game built on the engine has used so far.
+    /// <summary>
+    /// The Persistent ids saves use, in the formats every game built on the engine has used so far.
+    /// </summary>
     public static class PersistentIds
     {
-        // "<world id>/<room id>": the start of every id in a room.
+        /// <summary>
+        /// "&lt;world id&gt;/&lt;room id&gt;": the start of every id in a room.
+        /// </summary>
         public static string ForRoom(WorldDefBase world, RoomDefBase room)
         {
             if (world == null) throw new ArgumentNullException(nameof(world));
@@ -16,17 +20,25 @@ namespace Devlander.RelicEngine
             return $"{world.Id}/{room.Id}";
         }
 
-        // "<world id>/<room id>/<col>,<row>": an object on a tile.
+        /// <summary>
+        /// "&lt;world id&gt;/&lt;room id&gt;/&lt;col&gt;,&lt;row&gt;": an object on a tile.
+        /// </summary>
         public static string ForTile(string roomId, int col, int row) => $"{roomId}/{col},{row}";
 
-        // "<world id>/<room id>/door-<side>": the door in one of a room's doorways.
+        /// <summary>
+        /// "&lt;world id&gt;/&lt;room id&gt;/door-&lt;side&gt;": the door in one of a room's doorways.
+        /// </summary>
         public static string ForDoor(string roomId, RoomDefBase.Side side) => $"{roomId}/door-{side}";
 
-        // "<world id>/<room id>/dig/<col>,<row>": a tile that has been dug.
+        /// <summary>
+        /// "&lt;world id&gt;/&lt;room id&gt;/dig/&lt;col&gt;,&lt;row&gt;": a tile that has been dug.
+        /// </summary>
         public static string ForDug(string roomId, int col, int row) => $"{roomId}/dig/{col},{row}";
 
-        // Reads an id made by ForDug: the room's id ("<world id>/<room id>") and the dug cell. False for any other id,
-        // and for one whose cell isn't two non-negative whole numbers.
+        /// <summary>
+        /// Reads an id made by ForDug: the room's id ("&lt;world id&gt;/&lt;room id&gt;") and the dug cell. False for
+        /// any other id, and for one whose cell isn't two non-negative whole numbers.
+        /// </summary>
         public static bool TryParseDug(string id, out string roomId, out Vector2Int cell)
         {
             roomId = null;
@@ -48,9 +60,14 @@ namespace Devlander.RelicEngine
         }
     }
 
-    // One tile being built: where it is, what it is, and the id its saved state uses.
+    /// <summary>
+    /// One tile being built: where it is, what it is, and the id its saved state uses.
+    /// </summary>
     public readonly struct TileBuildContext
     {
+        /// <summary>
+        /// The context for one tile; PersistentId is built from roomId, column and row.
+        /// </summary>
         public TileBuildContext(WorldDefBase world, RoomDefBase room, Transform root, int column, int row, char tile,
             Vector3 localPosition, string roomId)
         {
@@ -65,25 +82,56 @@ namespace Devlander.RelicEngine
             PersistentId = PersistentIds.ForTile(roomId, column, row);
         }
 
+        /// <summary>
+        /// The world being built.
+        /// </summary>
         public WorldDefBase World { get; }
+        /// <summary>
+        /// The room being built.
+        /// </summary>
         public RoomDefBase Room { get; }
-        public Transform Root { get; }           // the room's root, at the room's centre
-        public int Column { get; }               // 0 is the west edge
-        public int Row { get; }                  // 0 is the south edge
+        /// <summary>
+        /// the room's root, at the room's centre
+        /// </summary>
+        public Transform Root { get; }
+        /// <summary>
+        /// 0 is the west edge
+        /// </summary>
+        public int Column { get; }
+        /// <summary>
+        /// 0 is the south edge
+        /// </summary>
+        public int Row { get; }
+        /// <summary>
+        /// The tile's character.
+        /// </summary>
         public char Tile { get; }
-        public Vector3 LocalPosition { get; }    // the tile's centre relative to Root: RoomGrid.Current.TileCenter
-        public string RoomId { get; }            // "<world id>/<room id>"
-        public string PersistentId { get; }      // "<world id>/<room id>/<col>,<row>": give it to Persistent.Add for a saved object
+        /// <summary>
+        /// the tile's centre relative to Root: RoomGrid.Current.TileCenter
+        /// </summary>
+        public Vector3 LocalPosition { get; }
+        /// <summary>
+        /// "&lt;world id&gt;/&lt;room id&gt;"
+        /// </summary>
+        public string RoomId { get; }
+        /// <summary>
+        /// "&lt;world id&gt;/&lt;room id&gt;/&lt;col&gt;,&lt;row&gt;": give it to Persistent.Add for a saved object
+        /// </summary>
+        public string PersistentId { get; }
     }
 
-    // Which code builds each tile character. Register a builder per character, or several characters at once; Skip
-    // marks characters that need nothing of their own (plain floor, the player start).
+    /// <summary>
+    /// Which code builds each tile character. Register a builder per character, or several characters at once; Skip
+    /// marks characters that need nothing of their own (plain floor, the player start).
+    /// </summary>
     public sealed class TileBuilderRegistry
     {
         static readonly Action<TileBuildContext> Nothing = _ => { };
         readonly Dictionary<char, Action<TileBuildContext>> builders = new Dictionary<char, Action<TileBuildContext>>();
 
-        // Registers the builder for each character in tiles, replacing one registered before.
+        /// <summary>
+        /// Registers the builder for each character in tiles, replacing one registered before.
+        /// </summary>
         public TileBuilderRegistry Add(string tiles, Action<TileBuildContext> build)
         {
             if (string.IsNullOrEmpty(tiles)) throw new ArgumentException("name at least one tile character", nameof(tiles));
@@ -92,45 +140,94 @@ namespace Devlander.RelicEngine
             return this;
         }
 
+        /// <summary>
+        /// Registers the builder for one character, replacing one registered before. Returns this, so calls chain.
+        /// </summary>
         public TileBuilderRegistry Add(char tile, Action<TileBuildContext> build) => Add(tile.ToString(), build);
 
-        // Tiles that are known but build nothing themselves.
+        /// <summary>
+        /// Tiles that are known but build nothing themselves.
+        /// </summary>
         public TileBuilderRegistry Skip(string tiles) => Add(tiles, Nothing);
 
+        /// <summary>
+        /// Whether a builder (or Skip) is registered for the character.
+        /// </summary>
         public bool Contains(char tile) => builders.ContainsKey(tile);
 
+        /// <summary>
+        /// The builder registered for a character, if any.
+        /// </summary>
         public bool TryGet(char tile, out Action<TileBuildContext> build) => builders.TryGetValue(tile, out build);
 
+        /// <summary>
+        /// Every character with a builder (or Skip).
+        /// </summary>
         public IEnumerable<char> Tiles => builders.Keys;
     }
 
-    // How RoomBuildPipeline builds doors, and what runs for every tile.
+    /// <summary>
+    /// How RoomBuildPipeline builds doors, and what runs for every tile.
+    /// </summary>
     public sealed class RoomBuildSettings
     {
-        // Doors are built through Door.Create with this host; null builds no doors.
+        /// <summary>
+        /// Doors are built through Door.Create with this host; null builds no doors.
+        /// </summary>
         public IDoorHost DoorHost;
+        /// <summary>
+        /// The physics layer for door colliders.
+        /// </summary>
         public int DoorLayer;
-        // Dresses each door's model (see DoorBuild). Optional.
+        /// <summary>
+        /// Dresses each door's model (see DoorBuild). Optional.
+        /// </summary>
         public Action<DoorBuild> DressDoor;
-        // Runs for every tile, before the tile's own builder: floors, for example.
+        /// <summary>
+        /// Runs for every tile, before the tile's own builder: floors, for example.
+        /// </summary>
         public Action<TileBuildContext> EachTile;
     }
 
-    // What a build made and found.
+    /// <summary>
+    /// What a build made and found.
+    /// </summary>
     public sealed class RoomBuildResult
     {
+        /// <summary>
+        /// How many tiles the build went through: every tile of the room when it matched the grid.
+        /// </summary>
         public int TilesBuilt { get; internal set; }
+        /// <summary>
+        /// The doors built, one per doorway that holds one.
+        /// </summary>
         public List<Door> Doors { get; } = new List<Door>();
-        // Cells whose tile has no builder in the registry (and isn't a door in a doorway); they get only EachTile.
+        /// <summary>
+        /// Cells whose tile has no builder in the registry (and isn't a door in a doorway); they get only EachTile.
+        /// </summary>
         public List<Vector2Int> UnknownTiles { get; } = new List<Vector2Int>();
     }
 
-    // Builds a room under its root: one door per doorway that holds one, then every tile through a TileBuilderRegistry.
-    // Tiles go column by column from the west edge, each column from the south edge, so a room builds the same way every
-    // time. Positions come from RoomGrid.Current, on its plane (XZ or XY). Locked and boss doors get a Persistent with
-    // PersistentIds.ForDoor; shutters open again by themselves, so they aren't saved.
+    /// <summary>
+    /// Builds a room under its root: one door per doorway that holds one, then every tile through a
+    /// TileBuilderRegistry. Tiles go column by column from the west edge, each column from the south edge, so a room
+    /// builds the same way every time. Positions come from RoomGrid.Current, on its plane (XZ or XY). Locked and boss
+    /// doors get a Persistent with PersistentIds.ForDoor; shutters open again by themselves, so they aren't saved.
+    /// </summary>
     public static class RoomBuildPipeline
     {
+        /// <summary>
+        /// Builds a room's doors and tiles under root, at world's grid.
+        /// </summary>
+        /// <param name="world">The world the room belongs to; its Id goes into the saved ids, and its Grid sets the
+        /// tile positions.</param>
+        /// <param name="room">The room to build. One that doesn't match the grid builds nothing, with a
+        /// warning.</param>
+        /// <param name="root">The room's root, at the room's centre.</param>
+        /// <param name="registry">Which code builds each tile character.</param>
+        /// <param name="settings">The door host and door dressing, and what runs for every tile. Optional: without a
+        /// door host no doors are built.</param>
+        /// <returns>The doors built and the tiles that had no builder.</returns>
         public static RoomBuildResult Build(WorldDefBase world, RoomDefBase room, Transform root, TileBuilderRegistry registry,
             RoomBuildSettings settings = null)
         {
@@ -184,8 +281,10 @@ namespace Devlander.RelicEngine
             return result;
         }
 
-        // The cells of a room whose tile has no builder (door tiles in doorways count as built), at world's grid (or
-        // RoomGrid.Current without one). Lets a test check every room of a game without building it.
+        /// <summary>
+        /// The cells of a room whose tile has no builder (door tiles in doorways count as built), at world's grid (or
+        /// RoomGrid.Current without one). Lets a test check every room of a game without building it.
+        /// </summary>
         public static List<Vector2Int> FindUnknownTiles(RoomDefBase room, TileBuilderRegistry registry, WorldDefBase world = null)
         {
             if (room == null) throw new ArgumentNullException(nameof(room));

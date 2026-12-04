@@ -4,43 +4,89 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // One tile: world, room cell (X, Y) and tile (C, R).
+    /// <summary>
+    /// One tile: world, room cell (X, Y) and tile (C, R).
+    /// </summary>
     public readonly struct TileNode : IEquatable<TileNode>
     {
+        /// <summary>
+        /// The world the tile is in.
+        /// </summary>
         public readonly WorldDefBase World;
+        /// <summary>
+        /// The room's grid cell in the world (X east, Y north) and the tile in the room (C column from the west edge, R
+        /// row from the south edge).
+        /// </summary>
         public readonly int X, Y, C, R;
+        /// <summary>
+        /// The tile (c, r) of the room at grid cell (x, y) of world w.
+        /// </summary>
         public TileNode(WorldDefBase w, int x, int y, int c, int r) { World = w; X = x; Y = y; C = c; R = r; }
+        /// <summary>
+        /// Same world, room cell and tile.
+        /// </summary>
         public bool Equals(TileNode o) => World == o.World && X == o.X && Y == o.Y && C == o.C && R == o.R;
+        /// <summary>
+        /// Same world, room cell and tile.
+        /// </summary>
         public override bool Equals(object obj) => obj is TileNode o && Equals(o);
+        /// <summary>
+        /// A hash of the world, room cell and tile.
+        /// </summary>
         public override int GetHashCode() => HashCode.Combine(World != null ? World.GetHashCode() : 0, X, Y, C, R);
     }
 
-    // The game's rules for moving around, as seen by the flood fill.
+    /// <summary>
+    /// The game's rules for moving around, as seen by the flood fill.
+    /// </summary>
     public interface IFloodRules
     {
+        /// <summary>
+        /// Evaluates TileSet pass conditions against what the player carries.
+        /// </summary>
         ConditionEvaluator Conditions { get; }
 
-        // True for the tile that leads down to the room's stairsTo world.
+        /// <summary>
+        /// True for the tile that leads down to the room's stairsTo world.
+        /// </summary>
         bool IsStairs(char tile);
 
-        // True for a pit tile; a hop (PitSpan) clears that many of them in a straight line inside one room.
+        /// <summary>
+        /// True for a pit tile; a hop (PitSpan) clears that many of them in a straight line inside one room.
+        /// </summary>
         bool IsPit(char tile);
+        /// <summary>
+        /// How many pit tiles in a row a hop clears with these items (0: none).
+        /// </summary>
         int PitSpan(Inventory items);
 
-        // Whether the inventory opens this door tile (locked/boss/shutter). lockedDoors: how many locked doors the world has.
+        /// <summary>
+        /// Whether the inventory opens this door tile (locked/boss/shutter). lockedDoors: how many locked doors the
+        /// world has.
+        /// </summary>
         bool CanPassDoor(char door, WorldDefBase world, RoomDefBase room, Inventory items, int lockedDoors);
 
-        // Extra ways to move from a reached tile (a grappling hook, a teleport). May be empty.
+        /// <summary>
+        /// Extra ways to move from a reached tile (a grappling hook, a teleport). May be empty.
+        /// </summary>
         IEnumerable<TileNode> ExtraMoves(TileNode from, RoomDefBase room, Inventory items);
     }
 
-    // Works out what a player can reach from room data alone: flood-fill the tiles they can pass with what they carry.
-    // Games wrap this in a loop that collects items and repeats until nothing new turns up.
+    /// <summary>
+    /// Works out what a player can reach from room data alone: flood-fill the tiles they can pass with what they carry.
+    /// Games wrap this in a loop that collects items and repeats until nothing new turns up.
+    /// </summary>
     public static class RoomFlood
     {
+        /// <summary>
+        /// The four tile steps: west, east, north, south.
+        /// </summary>
         public static readonly Vector2Int[] Steps = { Vector2Int.left, Vector2Int.right, Vector2Int.up, Vector2Int.down };
 
-        // Each world is flooded at its own grid (WorldDefBase.Grid), so stairs can lead between worlds of different sizes.
+        /// <summary>
+        /// Each world is flooded at its own grid (WorldDefBase.Grid), so stairs can lead between worlds of different
+        /// sizes.
+        /// </summary>
         public static HashSet<TileNode> Flood(WorldDefBase start, List<WorldDefBase> worlds, Inventory items, IFloodRules rules)
         {
             var reached = new HashSet<TileNode>();
@@ -169,6 +215,9 @@ namespace Devlander.RelicEngine
             }
         }
 
+        /// <summary>
+        /// Whether (c, r) is a tile of a room at RoomGrid.Current.
+        /// </summary>
         public static bool InRoom(int c, int r) => c >= 0 && r >= 0 && c < RoomGrid.Current.Cols && r < RoomGrid.Current.Rows;
 
         // Side-view traversal: gravity pulls in -Z (row - 1), ladders (=) allow vertical climbing, and a hop
@@ -270,7 +319,9 @@ namespace Devlander.RelicEngine
             }
         }
 
-        // Every tile of every valid room of a world, at the world's grid (visit runs inside its scope).
+        /// <summary>
+        /// Every tile of every valid room of a world, at the world's grid (visit runs inside its scope).
+        /// </summary>
         public static void ForEachTile(WorldDefBase world, Action<TileNode, char> visit)
         {
             if (world == null) return;
@@ -295,6 +346,12 @@ namespace Devlander.RelicEngine
             }
         }
 
+        /// <summary>
+        /// Whether a reached tile is next to n, one step west, east, north or south in the same room. For things used
+        /// from beside them, such as chests.
+        /// </summary>
+        /// <param name="reached">The tiles a flood reached.</param>
+        /// <param name="n">The tile to check around.</param>
         public static bool NextToReached(HashSet<TileNode> reached, TileNode n)
         {
             foreach (var step in Steps)

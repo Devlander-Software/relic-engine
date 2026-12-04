@@ -3,42 +3,83 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // A grid of rooms. rooms[y * width + x], with y = 0 the southern row; an empty slot means no room there.
-    // Derive a ScriptableObject from this to give your game a typed accessor and an asset-menu entry.
+    /// <summary>
+    /// A grid of rooms. rooms[y * width + x], with y = 0 the southern row; an empty slot means no room there. Derive a
+    /// ScriptableObject from this to give your game a typed accessor and an asset-menu entry.
+    /// </summary>
     public abstract class WorldDefBase : ScriptableObject
     {
+        /// <summary>
+        /// Rooms across, west to east.
+        /// </summary>
         public int width = 3;
+        /// <summary>
+        /// Rooms deep, south to north.
+        /// </summary>
         public int height = 3;
+        /// <summary>
+        /// The rooms, row by row from the south-west corner: rooms[y * width + x]. A null entry is an empty cell.
+        /// </summary>
         public RoomDefBase[] rooms;
+        /// <summary>
+        /// The grid cell of the starting room. It must contain a player start tile (P).
+        /// </summary>
         [Tooltip("Grid cell of the starting room; it must contain a player start tile (P).")]
         public Vector2Int start;
+        /// <summary>
+        /// Indoors: a game may use this to pick dimmer light and different materials.
+        /// </summary>
         [Tooltip("Indoors: a game may use this to pick dimmer light and different materials.")]
         public bool indoor;
+        /// <summary>
+        /// A game-defined theme name for colours and light.
+        /// </summary>
         [Tooltip("A game-defined theme name for colours and light.")]
         public string theme = "";
         [Tooltip("The id saves use for this world: visited rooms, dungeon counters, saved spots, warp and Persistent ids. " +
                  "Blank uses the asset name. To rename the asset without breaking saves, first set this to the current name.")]
+        /// <summary>
+        /// The id saves use for this world (visited rooms, dungeon counters, saved spots, warp and Persistent ids);
+        /// blank uses the asset name. Read it through Id. To rename the asset without breaking saves, first set this to
+        /// the current name.
+        /// </summary>
         public string id = "";
 
-        // The id save keys use: id, or the asset name when id is blank. Linked worlds need different ids.
+        /// <summary>
+        /// The id save keys use: id, or the asset name when id is blank. Linked worlds need different ids.
+        /// </summary>
         public string Id => string.IsNullOrWhiteSpace(id) ? name : id.Trim();
 
+        /// <summary>
+        /// Gives this world rooms of their own size (gridTiles, gridTileSize). Off, its rooms use the game's grid
+        /// (RoomGrid.Default).
+        /// </summary>
         [Tooltip("Give this world rooms of their own size. Off: its rooms use the game's grid (RoomGrid.Current).")]
         public bool ownGrid;
+        /// <summary>
+        /// With ownGrid: tiles across (x) and deep (y), each even and at least 4.
+        /// </summary>
         [Tooltip("With Own Grid: tiles across (x) and deep (y), each even and at least 4.")]
         public Vector2Int gridTiles = new Vector2Int(10, 8);
+        /// <summary>
+        /// With ownGrid: the size of a tile in world units.
+        /// </summary>
         [Tooltip("With Own Grid: the size of a tile in world units.")]
         public float gridTileSize = 1.5f;
 
         [System.NonSerialized] RoomGrid ownGridCache;
 
-        // The grid this world's rooms use: its own (on the game's plane) when ownGrid is set, otherwise the game's grid,
-        // RoomGrid.Default. The engine reads a world's rooms inside RoomGrid.Use(world.Grid); do the same in your own code.
-        // An own grid RoomGrid can't take falls back to the game's grid, and Validate reports it.
+        /// <summary>
+        /// The grid this world's rooms use: its own (on the game's plane) when ownGrid is set, otherwise the game's
+        /// grid, RoomGrid.Default. The engine reads a world's rooms inside RoomGrid.Use(world.Grid); do the same in
+        /// your own code. An own grid RoomGrid can't take falls back to the game's grid, and Validate reports it.
+        /// </summary>
         public RoomGrid Grid => ownGrid && TryGetOwnGrid(out var grid, out _) ? grid : RoomGrid.Default;
 
-        // For a world made in code: gives it rooms of this size, or the game's grid again with null. The grid must lie on the
-        // game's plane.
+        /// <summary>
+        /// For a world made in code: gives it rooms of this size, or the game's grid again with null. The grid must lie
+        /// on the game's plane.
+        /// </summary>
         public void SetGrid(RoomGrid grid)
         {
             if (grid == null)
@@ -58,7 +99,9 @@ namespace Devlander.RelicEngine
             ownGridCache = grid;
         }
 
-        // This world's own grid from gridTiles and gridTileSize, or why RoomGrid can't take them.
+        /// <summary>
+        /// This world's own grid from gridTiles and gridTileSize, or why RoomGrid can't take them.
+        /// </summary>
         public bool TryGetOwnGrid(out RoomGrid grid, out string error)
         {
             var plane = RoomGrid.Default.Plane;
@@ -82,7 +125,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
-        // This world and every world its stairs lead to, transitively; this one first.
+        /// <summary>
+        /// This world and every world its stairs lead to, transitively; this one first.
+        /// </summary>
         public List<WorldDefBase> LinkedWorlds()
         {
             var found = new List<WorldDefBase> { this };
@@ -101,13 +146,22 @@ namespace Devlander.RelicEngine
             return found;
         }
 
-        // The rooms array exists and has one slot per grid cell. A world still being set up may not; GetRoom then
-        // returns null for every cell and Validate reports the problem.
+        /// <summary>
+        /// The rooms array exists and has one slot per grid cell. A world still being set up may not; GetRoom then
+        /// returns null for every cell and Validate reports the problem.
+        /// </summary>
         public bool RoomsMatchSize => rooms != null && width > 0 && height > 0 && rooms.Length == width * height;
 
+        /// <summary>
+        /// The room at a grid cell, or null for an empty cell, a cell off the grid, or a rooms array that doesn't match
+        /// width x height.
+        /// </summary>
         public RoomDefBase GetRoom(int x, int y) =>
             RoomsMatchSize && x >= 0 && y >= 0 && x < width && y < height ? rooms[y * width + x] : null;
 
+        /// <summary>
+        /// The grid step across an edge: west is (-1, 0), north is (0, 1).
+        /// </summary>
         public static Vector2Int Step(RoomDefBase.Side side) => side switch
         {
             RoomDefBase.Side.West => Vector2Int.left,
@@ -116,7 +170,9 @@ namespace Devlander.RelicEngine
             _ => Vector2Int.down,
         };
 
-        // Problems with the world, its rooms (at this world's grid) and their doorways.
+        /// <summary>
+        /// Problems with the world, its rooms (at this world's grid) and their doorways.
+        /// </summary>
         public List<string> Validate()
         {
             using (RoomGrid.Use(Grid))
