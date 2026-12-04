@@ -5,13 +5,20 @@ item below is done.
 
 - [x] **License chosen.** MIT (2026-11-26): `LICENSE` holds the MIT text, `package.json` has `"license": "MIT"`, and
       `licensesUrl` points at the LICENSE file.
-- [ ] **Third-party assets and code checked.** Confirm every file in the package is original or under a compatible license.
-      The package currently has no third-party code and no art or audio.
+- [x] **Third-party assets and code checked.** Every file in the package is original. Checked 2026-12-03 (`relic-engine#33`,
+      P1): the tracked files are C# sources, assembly definitions, Markdown, the CI workflow, `package.json`, `.gitignore`
+      and `LICENSE`, with Unity `.meta` files; there is no art, audio, binary or vendored code, no copyright or licence
+      header besides `LICENSE`, no "adapted from" or "based on" credits, and no URLs except Devlander-Software's own
+      repository and standard references (Keep a Changelog, Semantic Versioning, GameCI). Check again before publishing
+      if anything is added.
 - [x] **Real URLs.** `package.json` (`documentationUrl`, `changelogUrl`, `licensesUrl`, `repository.url`) and the README
       point at `github.com/Devlander-Software/relic-engine`; no `example.invalid` placeholders are left.
-- [ ] **No private data or game-specific names.** Search the package for machine paths, usernames, tokens and internal
-      hostnames (none found on 2026-11-25), and for game-specific names: `DamageKind` no longer names one game's tools
-      (L4), but a test comment and some changelog entries mention Relic Hollow.
+- [x] **No private data or game-specific names.** Searched 2026-12-03 (`relic-engine#33`, P1) for machine paths
+      (`/Users/`, `/Volumes/`, drive letters), usernames, email addresses, tokens and keys (`ghp_`, `github_pat`, `sk-`,
+      `AKIA`, private key headers), internal hostnames and private IP ranges, and the names of Devlander's games: none in
+      the code, tests, samples or README. The one test comment that named a game (`Tests/Runtime/RuntimeTestSupport.cs`)
+      now says "the host game". `DamageKind` no longer names one game's tools (L4). `CHANGELOG.md` keeps game names on
+      purpose: it is the history of where features came from.
 - [x] **Documentation accurate.** README examples compile against the released API; troubleshooting reflects real errors.
       `ReadmeQuickStartTests` runs the quick start and fails if a public type is missing from the API reference.
 - [x] **Version and changelog finalized.** Set the release version in `package.json`, move the changelog entry out of

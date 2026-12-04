@@ -3,9 +3,9 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine.Tests
 {
-    // PlayMode tests run inside the host project, and a host game may build its own world around the origin when play
-    // starts (Relic Hollow does). Test objects sit far away, at ground height, so physics queries only find what a test
-    // made. (ThrownObstacleBase flies at an absolute height above y = 0.)
+    // PlayMode tests run inside the host project, and the host game may build its own world around the origin when play
+    // starts. Test objects sit far away, at ground height, so physics queries only find what a test made.
+    // (ThrownObstacleBase flies at an absolute height above y = 0.)
     static class PlayModeSpace
     {
         public static readonly Vector3 Origin = new Vector3(5000f, 0f, 5000f);
