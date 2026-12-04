@@ -1,0 +1,19 @@
+{
+  "name": "Devlander.RelicEngine.Samples.MinimalAdventure2D.Editor",
+  "rootNamespace": "Devlander.RelicEngine.Samples.MinimalAdventure2D.Editor",
+  "references": [
+    "Devlander.RelicEngine.Runtime",
+    "Devlander.RelicEngine.Samples.MinimalAdventure2D"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

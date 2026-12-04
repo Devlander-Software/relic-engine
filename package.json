@@ -37,6 +37,11 @@
       "displayName": "Minimal Adventure",
       "description": "A two-room adventure built entirely in code: an item catalog, room and world classes, a key chest, a locked door, a treasure, saving and continuing, and a check that proves the world can be finished and its save keeps an opened chest.",
       "path": "Samples~/MinimalAdventure"
+    },
+    {
+      "displayName": "Minimal Adventure 2D",
+      "description": "The same two-room adventure on the XY plane, for 2D games: sprites made in code, an orthographic camera rig that fits each room, 2D colliders on walls, chests and doors built through RoomBuildPipeline, a Rigidbody2D player, and a check that proves the world can be finished and builds as 2D.",
+      "path": "Samples~/MinimalAdventure2D"
     }
   ],
   "private": true

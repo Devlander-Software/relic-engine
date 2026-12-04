@@ -199,7 +199,12 @@ Unity -batchmode -nographics -projectPath <your project> \
   -executeMethod Devlander.RelicEngine.Samples.MinimalAdventure.Editor.MinimalAdventureMenu.CheckAndExit
 ```
 
-The use cases below that the sample shows name the sample file to look at.
+**Minimal Adventure 2D** is the same adventure on the XY plane, for 2D games: sprites made in code, an orthographic
+`CameraRig` that fits each room, 2D colliders on walls, chests and doors, and a player moved by a `Rigidbody2D`. Play it
+with **Tools > Relic Engine > Samples > Play Minimal Adventure 2D**. **Check Minimal Adventure 2D** runs the same
+reachability check and confirms both rooms build as 2D; `Adventure2DMenu.CheckAndExit` is its batchmode version.
+
+The use cases below that the samples show name the sample file to look at.
 
 ## Common use cases
 
@@ -254,7 +259,9 @@ The use cases below that the sample shows name the sample file to look at.
 - Make a 2D game: set `RoomGrid.Current = new RoomGrid(16, 10, 1f, RoomPlane.XY)` before anything is built, and create
   the camera with `new CameraRigSettings { Orthographic = true }` (an `OrthographicSize` of 0 fits the room). Tiles,
   doors, edge exits and camera poses then use X east and Y north, with the camera looking along +Z, and doors get a
-  `BoxCollider2D`. Thrown objects and song triggers still need 3D colliders.
+  `BoxCollider2D`. Thrown objects and song triggers still need 3D colliders. See the Minimal Adventure 2D sample:
+  `Adventure2DWorld` (the grid, `BuildRoom` and the 2D build check), `Adventure2DBootstrap` (the orthographic rig and
+  `Physics2D` queries) and `Player2D` (a `Rigidbody2D` player).
 - Add post-processing or other camera effects yourself after `CameraRig.Create`; the engine has no render-pipeline dependency.
 - Use the Input System: install `com.unity.inputsystem`. When Active Input Handling is "Input System Package (New)",
   `new InputBindings()` reads the keyboard, mouse and every `Gamepad` through `InputSystemSource`, including on-screen
