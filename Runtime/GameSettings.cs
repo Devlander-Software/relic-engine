@@ -3,14 +3,35 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
+    /// <summary>
+    /// The settings as saved: volumes, mute and key bindings.
+    /// </summary>
     [Serializable]
     public sealed class GameSettingsData
     {
+        /// <summary>
+        /// The settings format's version.
+        /// </summary>
         public int version = 1;
+        /// <summary>
+        /// The overall volume, 0 to 1.
+        /// </summary>
         public float masterVolume = 1f;
+        /// <summary>
+        /// The sound-effect volume, 0 to 1.
+        /// </summary>
         public float sfxVolume = 1f;
+        /// <summary>
+        /// The music volume, 0 to 1.
+        /// </summary>
         public float musicVolume = 1f;
+        /// <summary>
+        /// Whether all sound is muted.
+        /// </summary>
         public bool muted;
+        /// <summary>
+        /// The key bindings (InputBindings.ToJson); empty keeps the defaults.
+        /// </summary>
         public string bindingsJson = "";
     }
 
@@ -22,22 +43,36 @@ namespace Devlander.RelicEngine
     {
         readonly SaveFile file;
 
+        /// <summary>
+        /// Settings saved to fileName in Application.persistentDataPath (a blank name uses the default).
+        /// </summary>
         public GameSettings(string fileName = "game-settings.json")
         {
             file = new SaveFile(string.IsNullOrWhiteSpace(fileName) ? "game-settings.json" : fileName);
         }
 
+        /// <summary>
+        /// Where the settings file is. Tests point it somewhere temporary.
+        /// </summary>
         public string FilePath
         {
             get => file.Path;
             set => file.Path = value;
         }
 
+        /// <summary>
+        /// Whether there are saved settings to load.
+        /// </summary>
         public bool Exists => file.Exists;
 
+        /// <summary>
+        /// The settings last applied, saved or reset (Apply, SaveData, ResetToDefaults).
+        /// </summary>
         public GameSettingsData Current { get; private set; } = new GameSettingsData();
 
-        // Reads live SoundHub levels/mute state and optional InputBindings into Current.
+        /// <summary>
+        /// Reads live SoundHub levels/mute state and optional InputBindings into Current.
+        /// </summary>
         public GameSettingsData Capture(InputBindings bindings = null)
         {
             Current ??= new GameSettingsData();
@@ -53,7 +88,9 @@ namespace Devlander.RelicEngine
             return Current;
         }
 
-        // Applies a GameSettingsData payload to SoundHub and optionally InputBindings.
+        /// <summary>
+        /// Applies a GameSettingsData payload to SoundHub and optionally InputBindings.
+        /// </summary>
         public void Apply(GameSettingsData data, InputBindings bindings = null)
         {
             if (data == null) return;
@@ -76,7 +113,9 @@ namespace Devlander.RelicEngine
             }
         }
 
-        // Captures live SoundHub + InputBindings state and persists it to disk.
+        /// <summary>
+        /// Captures live SoundHub + InputBindings state and persists it to disk.
+        /// </summary>
         public GameSettingsData Save(InputBindings bindings = null)
         {
             var data = Capture(bindings);
@@ -84,15 +123,19 @@ namespace Devlander.RelicEngine
             return data;
         }
 
-        // Persists an explicit GameSettingsData payload after clamping volume fields.
+        /// <summary>
+        /// Persists an explicit GameSettingsData payload after clamping volume fields.
+        /// </summary>
         public void SaveData(GameSettingsData data)
         {
             Current = Sanitize(data ?? new GameSettingsData());
             file.Save(Current);
         }
 
-        // Loads settings from disk (if present) and applies them to SoundHub and InputBindings.
-        // Returns true if a settings file existed and was parsed.
+        /// <summary>
+        /// Loads settings from disk (if present) and applies them to SoundHub and InputBindings. Returns true if a
+        /// settings file existed and was parsed.
+        /// </summary>
         public bool LoadAndApply(InputBindings bindings = null)
         {
             var loaded = file.Load<GameSettingsData>();
@@ -101,7 +144,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
-        // Restores default SoundHub audio levels and InputBindings, optionally writing the reset file.
+        /// <summary>
+        /// Restores default SoundHub audio levels and InputBindings, optionally writing the reset file.
+        /// </summary>
         public void ResetToDefaults(InputBindings bindings = null, bool saveImmediately = true)
         {
             SoundHub.ResetAudioSettings();
@@ -113,6 +158,9 @@ namespace Devlander.RelicEngine
             }
         }
 
+        /// <summary>
+        /// Deletes the settings file and goes back to defaults in Current.
+        /// </summary>
         public void Delete()
         {
             file.Delete();

@@ -10,6 +10,9 @@ namespace Devlander.RelicEngine.Editor
     /// </summary>
     public readonly struct DoorwayMismatch
     {
+        /// <summary>
+        /// One mismatch: see the properties for what each part is.
+        /// </summary>
         public DoorwayMismatch(WorldDefBase world, RoomDefBase room, Vector2Int cell, RoomDefBase.Side side,
             RoomDefBase neighbour, bool offMap, string message)
         {
@@ -22,12 +25,33 @@ namespace Devlander.RelicEngine.Editor
             Message = message;
         }
 
+        /// <summary>
+        /// The world the room is in.
+        /// </summary>
         public WorldDefBase World { get; }
+        /// <summary>
+        /// The room with the mismatched doorway.
+        /// </summary>
         public RoomDefBase Room { get; }
+        /// <summary>
+        /// The room's grid cell.
+        /// </summary>
         public Vector2Int Cell { get; }
+        /// <summary>
+        /// The edge of the doorway.
+        /// </summary>
         public RoomDefBase.Side Side { get; }
+        /// <summary>
+        /// The room across the edge, or null.
+        /// </summary>
         public RoomDefBase Neighbour { get; }
+        /// <summary>
+        /// Whether the doorway leads off the world's grid.
+        /// </summary>
         public bool OffMap { get; }
+        /// <summary>
+        /// What's wrong, for the inspector and the log.
+        /// </summary>
         public string Message { get; }
     }
 
@@ -36,6 +60,9 @@ namespace Devlander.RelicEngine.Editor
     /// </summary>
     public sealed class WorldValidationReport
     {
+        /// <summary>
+        /// A report; see the properties for what each part is. Missing id lists start empty.
+        /// </summary>
         public WorldValidationReport(
             WorldDefBase world,
             int roomCount,
@@ -58,22 +85,56 @@ namespace Devlander.RelicEngine.Editor
             IdProblemCells = idProblemCells ?? new HashSet<Vector2Int>();
         }
 
+        /// <summary>
+        /// The world checked.
+        /// </summary>
         public WorldDefBase World { get; }
+        /// <summary>
+        /// How many rooms the world has.
+        /// </summary>
         public int RoomCount { get; }
+        /// <summary>
+        /// Whether the start cell (WorldDefBase.start) has no room.
+        /// </summary>
         public bool StartProblem { get; }
+        /// <summary>
+        /// Every problem found, as messages.
+        /// </summary>
         public List<string> Errors { get; }
+        /// <summary>
+        /// Doorways that don't match their neighbour or lead off the map.
+        /// </summary>
         public List<DoorwayMismatch> DoorwayMismatches { get; }
+        /// <summary>
+        /// Each room's own layout problems, by grid cell (an empty list for a valid room).
+        /// </summary>
         public Dictionary<Vector2Int, List<string>> RoomErrors { get; }
+        /// <summary>
+        /// The cells of rooms with a doorway mismatch.
+        /// </summary>
         public HashSet<Vector2Int> MismatchCells { get; }
-        // Save-key problems (WorldValidationUtility.CheckIds); they are in Errors too.
+        /// <summary>
+        /// Save-key problems (WorldValidationUtility.CheckIds); they are in Errors too.
+        /// </summary>
         public List<string> IdProblems { get; }
-        // Cells whose room has a duplicate or unusable id.
+        /// <summary>
+        /// Cells whose room has a duplicate or unusable id.
+        /// </summary>
         public HashSet<Vector2Int> IdProblemCells { get; }
+        /// <summary>
+        /// Whether nothing was found.
+        /// </summary>
         public bool IsValid => Errors.Count == 0;
 
+        /// <summary>
+        /// Whether the room at a cell was checked and its layout has no problems.
+        /// </summary>
         public bool IsRoomLayoutValid(Vector2Int cell) =>
             RoomErrors.TryGetValue(cell, out var list) && list.Count == 0;
 
+        /// <summary>
+        /// Whether the room at a cell has a layout, doorway or id problem.
+        /// </summary>
         public bool HasCellProblem(Vector2Int cell) =>
             (RoomErrors.TryGetValue(cell, out var list) && list.Count > 0) || MismatchCells.Contains(cell) || IdProblemCells.Contains(cell);
     }
@@ -83,6 +144,9 @@ namespace Devlander.RelicEngine.Editor
     /// </summary>
     public static class WorldValidationUtility
     {
+        /// <summary>
+        /// How a room's doorway reads: "none" (no room), "closed", "open" or "door 'L'".
+        /// </summary>
         public static string DescribeDoorway(RoomDefBase room, RoomDefBase.Side side)
         {
             if (room == null) return "none";
@@ -90,7 +154,9 @@ namespace Devlander.RelicEngine.Editor
             return room.TryGetDoor(side, out char door) ? $"door '{door}'" : "open";
         }
 
-        // A world's problems, with its rooms read at the world's grid (WorldDefBase.Grid).
+        /// <summary>
+        /// A world's problems, with its rooms read at the world's grid (WorldDefBase.Grid).
+        /// </summary>
         public static WorldValidationReport Analyze(WorldDefBase world)
         {
             using (RoomGrid.Use(world != null ? world.Grid : null))
@@ -302,6 +368,10 @@ namespace Devlander.RelicEngine.Editor
     {
         GUIStyle cellButtonStyle;
 
+        /// <summary>
+        /// The default inspector, then the world's grid (each cell's room, save id and problems), doorway mismatches
+        /// and the other validation problems.
+        /// </summary>
         public override void OnInspectorGUI()
         {
             DrawDefaultInspector();

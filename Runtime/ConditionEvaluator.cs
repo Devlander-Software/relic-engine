@@ -3,14 +3,24 @@ using System.Collections.Generic;
 
 namespace Devlander.RelicEngine
 {
-    // The names a condition string may use besides items and flags: verbs, each defined as a condition itself.
+    /// <summary>
+    /// The names a condition string may use besides items and flags: verbs, each defined as a condition itself.
+    /// </summary>
     public sealed class ConditionVocabulary
     {
+        /// <summary>
+        /// The game's items, which conditions name.
+        /// </summary>
         public IItemCatalog Items { get; }
 
-        // verb -> the condition it stands for. Share one dictionary with the game to let it add verbs later.
+        /// <summary>
+        /// verb -&gt; the condition it stands for. Share one dictionary with the game to let it add verbs later.
+        /// </summary>
         public IDictionary<string, string> Verbs { get; }
 
+        /// <summary>
+        /// A vocabulary of the catalog's items and the game's verbs (a new, empty dictionary when null).
+        /// </summary>
         public ConditionVocabulary(IItemCatalog items, IDictionary<string, string> verbs = null)
         {
             Items = items ?? throw new ArgumentNullException(nameof(items));
@@ -18,11 +28,12 @@ namespace Devlander.RelicEngine
         }
     }
 
-    // Item-gating conditions as small boolean expressions:
-    //   sword | (seeds & boots)      gloves:2      !flippers      cut & hop
-    // A name (letters, digits, '-', '_' and '.') is an item key (IItemCatalog), a verb from the vocabulary (itself a
-    // condition), a story flag "f.<name>" (Inventory.Flags), or true / false. name:N needs N of an item.
-    // Precedence: ! binds tightest, then &, then |. Parsed trees are cached per evaluator by string.
+    /// <summary>
+    /// Item-gating conditions as small boolean expressions: sword | (seeds &amp; boots) gloves:2 !flippers cut &amp;
+    /// hop A name (letters, digits, '-', '_' and '.') is an item key (IItemCatalog), a verb from the vocabulary (itself
+    /// a condition), a story flag "f.&lt;name&gt;" (Inventory.Flags), or true / false. name:N needs N of an item.
+    /// Precedence: ! binds tightest, then &amp;, then |. Parsed trees are cached per evaluator by string.
+    /// </summary>
     public sealed class ConditionEvaluator
     {
         const int MaxDepth = 16;
@@ -30,14 +41,22 @@ namespace Devlander.RelicEngine
         readonly ConditionVocabulary vocabulary;
         readonly Dictionary<string, Node> cache = new Dictionary<string, Node>();
 
+        /// <summary>
+        /// An evaluator for a game's items and verbs.
+        /// </summary>
         public ConditionEvaluator(ConditionVocabulary vocabulary)
         {
             this.vocabulary = vocabulary ?? throw new ArgumentNullException(nameof(vocabulary));
         }
 
+        /// <summary>
+        /// The items and verbs conditions are written in.
+        /// </summary>
         public ConditionVocabulary Vocabulary => vocabulary;
 
-        // An empty or null condition is always met.
+        /// <summary>
+        /// An empty or null condition is always met.
+        /// </summary>
         public bool Evaluate(string expression, Inventory inventory)
         {
             if (string.IsNullOrWhiteSpace(expression))
@@ -48,7 +67,9 @@ namespace Devlander.RelicEngine
             return Parse(expression).Eval(this, inventory, 0);
         }
 
-        // Throws FormatException for a malformed expression or an unknown name.
+        /// <summary>
+        /// Throws FormatException for a malformed expression or an unknown name.
+        /// </summary>
         public void Check(string expression)
         {
             if (!string.IsNullOrWhiteSpace(expression))
@@ -70,27 +91,49 @@ namespace Devlander.RelicEngine
 
         abstract class Node
         {
+            /// <summary>
+            /// Whether the node holds for an inventory. depth counts nested verbs, to stop ones that refer to
+            /// themselves.
+            /// </summary>
             public abstract bool Eval(ConditionEvaluator owner, Inventory inv, int depth);
         }
 
         sealed class And : Node
         {
             readonly Node a, b;
+            /// <summary>
+            /// a &amp; b.
+            /// </summary>
             public And(Node a, Node b) { this.a = a; this.b = b; }
+            /// <summary>
+            /// Both sides hold.
+            /// </summary>
             public override bool Eval(ConditionEvaluator o, Inventory inv, int depth) => a.Eval(o, inv, depth) && b.Eval(o, inv, depth);
         }
 
         sealed class Or : Node
         {
             readonly Node a, b;
+            /// <summary>
+            /// a | b.
+            /// </summary>
             public Or(Node a, Node b) { this.a = a; this.b = b; }
+            /// <summary>
+            /// Either side holds.
+            /// </summary>
             public override bool Eval(ConditionEvaluator o, Inventory inv, int depth) => a.Eval(o, inv, depth) || b.Eval(o, inv, depth);
         }
 
         sealed class Not : Node
         {
             readonly Node a;
+            /// <summary>
+            /// !a.
+            /// </summary>
             public Not(Node a) { this.a = a; }
+            /// <summary>
+            /// The inner node doesn't hold.
+            /// </summary>
             public override bool Eval(ConditionEvaluator o, Inventory inv, int depth) => !a.Eval(o, inv, depth);
         }
 
@@ -100,6 +143,10 @@ namespace Devlander.RelicEngine
             readonly int count;
             readonly int item;
 
+            /// <summary>
+            /// A name: an item (with a count, as in item:N), a flag (f.name), a verb, true or false. Unknown names
+            /// throw through error.
+            /// </summary>
             public Ref(ConditionVocabulary vocabulary, string name, int count, Func<string, FormatException> error)
             {
                 this.name = name;
@@ -118,6 +165,9 @@ namespace Devlander.RelicEngine
                 }
             }
 
+            /// <summary>
+            /// Whether the item, flag or verb holds: enough of the item, the flag set, or the verb's own condition met.
+            /// </summary>
             public override bool Eval(ConditionEvaluator o, Inventory inv, int depth)
             {
                 if (name == "true") return true;
@@ -139,8 +189,14 @@ namespace Devlander.RelicEngine
             readonly string s;
             int i;
 
+            /// <summary>
+            /// A parser for one condition string.
+            /// </summary>
             public Parser(ConditionEvaluator owner, string s) { this.owner = owner; this.s = s; }
 
+            /// <summary>
+            /// Parses the whole string; anything left over is an error.
+            /// </summary>
             public Node ParseAll()
             {
                 var node = ParseOr();

@@ -273,7 +273,8 @@ The use cases below that the samples show name the sample file to look at.
 ## API reference
 
 All runtime code is in the `Devlander.RelicEngine` namespace and assembly `Devlander.RelicEngine.Runtime`. Every public
-type is listed here; `ReadmeQuickStartTests` fails if one is missing.
+type is listed here; `ReadmeQuickStartTests` fails if one is missing. Every public type and member, in the runtime and
+editor assemblies, also carries XML documentation (`///` comments), so your IDE shows it on hover and in completion.
 
 **Rooms and worlds**
 

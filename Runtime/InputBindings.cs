@@ -4,41 +4,100 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // Abstracts Unity's Input polling so gameplay and UI bindings can be tested deterministically or driven by hardware.
+    /// <summary>
+    /// Abstracts Unity's Input polling so gameplay and UI bindings can be tested deterministically or driven by
+    /// hardware.
+    /// </summary>
     public interface IInputSource
     {
+        /// <summary>
+        /// Whether the key or button is down this frame.
+        /// </summary>
         bool GetKey(KeyCode key);
+        /// <summary>
+        /// Whether the key or button went down this frame.
+        /// </summary>
         bool GetKeyDown(KeyCode key);
+        /// <summary>
+        /// Whether the key or button came up this frame.
+        /// </summary>
         bool GetKeyUp(KeyCode key);
+        /// <summary>
+        /// An axis value from -1 to 1, with no smoothing.
+        /// </summary>
         float GetAxisRaw(string axisName);
     }
 
-    // Unity's legacy Input Manager (UnityEngine.Input). It throws when Active Input Handling is the Input System package
-    // only; InputSystemSource covers that case.
+    /// <summary>
+    /// Unity's legacy Input Manager (UnityEngine.Input). It throws when Active Input Handling is the Input System
+    /// package only; InputSystemSource covers that case.
+    /// </summary>
     public sealed class UnityInputSource : IInputSource
     {
+        /// <summary>
+        /// The one instance: the legacy Input Manager has no state of its own.
+        /// </summary>
         public static readonly UnityInputSource Instance = new UnityInputSource();
 
         UnityInputSource() { }
 
+        /// <summary>
+        /// Input.GetKey; false for KeyCode.None.
+        /// </summary>
         public bool GetKey(KeyCode key) => key != KeyCode.None && Input.GetKey(key);
+        /// <summary>
+        /// Input.GetKeyDown; false for KeyCode.None.
+        /// </summary>
         public bool GetKeyDown(KeyCode key) => key != KeyCode.None && Input.GetKeyDown(key);
+        /// <summary>
+        /// Input.GetKeyUp; false for KeyCode.None.
+        /// </summary>
         public bool GetKeyUp(KeyCode key) => key != KeyCode.None && Input.GetKeyUp(key);
+        /// <summary>
+        /// Input.GetAxisRaw; 0 for an empty name. It throws for an axis the Input Manager doesn't define, as Input
+        /// does.
+        /// </summary>
         public float GetAxisRaw(string axisName) => string.IsNullOrEmpty(axisName) ? 0f : Input.GetAxisRaw(axisName);
     }
 
-    // One logical action mapped to primary/secondary keyboard keys, an optional gamepad button, and an optional axis.
+    /// <summary>
+    /// One logical action mapped to primary/secondary keyboard keys, an optional gamepad button, and an optional axis.
+    /// </summary>
     [Serializable]
     public sealed class InputActionBinding
     {
+        /// <summary>
+        /// The action's name, such as "Interact".
+        /// </summary>
         public string action = "";
+        /// <summary>
+        /// The main keyboard key.
+        /// </summary>
         public KeyCode primary = KeyCode.None;
+        /// <summary>
+        /// A second keyboard key, or KeyCode.None.
+        /// </summary>
         public KeyCode secondary = KeyCode.None;
+        /// <summary>
+        /// A gamepad button (a JoystickButton KeyCode), or KeyCode.None.
+        /// </summary>
         public KeyCode gamepadButton = KeyCode.None;
+        /// <summary>
+        /// An axis that also triggers the action past axisThreshold, such as "Vertical". Empty for none.
+        /// </summary>
         public string gamepadAxis = "";
+        /// <summary>
+        /// How far the axis must go to count. Negative thresholds trigger below it, for the axis's negative side.
+        /// </summary>
         public float axisThreshold = 0.5f;
+        /// <summary>
+        /// A HUD label that replaces the one made from the keys. Empty to use the keys.
+        /// </summary>
         public string customLabel = "";
 
+        /// <summary>
+        /// A copy of this binding.
+        /// </summary>
         public InputActionBinding Clone() => new InputActionBinding
         {
             action = action,
@@ -50,6 +109,9 @@ namespace Devlander.RelicEngine
             customLabel = customLabel,
         };
 
+        /// <summary>
+        /// Whether another binding maps the same action to the same keys, button, axis and label.
+        /// </summary>
         public bool Matches(InputActionBinding other) =>
             other != null
             && action == other.action
@@ -61,19 +123,36 @@ namespace Devlander.RelicEngine
             && (customLabel ?? "") == (other.customLabel ?? "");
     }
 
+    /// <summary>
+    /// The saved form of a binding table (InputBindings.ToJson and LoadFromJson).
+    /// </summary>
     [Serializable]
     public sealed class InputBindingSnapshot
     {
+        /// <summary>
+        /// Every binding in the table.
+        /// </summary>
         public List<InputActionBinding> bindings = new List<InputActionBinding>();
     }
 
-    // Remappable action-to-input table supporting keyboard keys, gamepad buttons, analog axes, and dynamic HUD labels.
+    /// <summary>
+    /// Remappable action-to-input table supporting keyboard keys, gamepad buttons, analog axes, and dynamic HUD labels.
+    /// </summary>
     public sealed class InputBindings
     {
         struct AxisEdgeState
         {
+            /// <summary>
+            /// The frame the axis state was last stepped.
+            /// </summary>
             public int frame;
+            /// <summary>
+            /// Whether the axis was past its threshold the frame before.
+            /// </summary>
             public bool previous;
+            /// <summary>
+            /// Whether the axis is past its threshold now.
+            /// </summary>
             public bool current;
         }
 
@@ -85,12 +164,18 @@ namespace Devlander.RelicEngine
         readonly HashSet<string> missingAxes = new HashSet<string>(StringComparer.Ordinal);
         IInputSource source;
 
-        // Without a source, uses CreateDefaultSource().
+        /// <summary>
+        /// Without a source, uses CreateDefaultSource().
+        /// </summary>
         public InputBindings(IInputSource source = null)
         {
             this.source = source ?? CreateDefaultSource();
         }
 
+        /// <summary>
+        /// Where key and axis reads come from. Setting null uses CreateDefaultSource(); setting it forgets axis edges
+        /// and missing axes.
+        /// </summary>
         public IInputSource Source
         {
             get => source;
@@ -102,8 +187,10 @@ namespace Devlander.RelicEngine
             }
         }
 
-        // The source for bindings made without one: legacy Input while the project's Active Input Handling includes the
-        // Input Manager ("Input Manager (Old)" or "Both"), otherwise the Input System package's InputSystemSource.
+        /// <summary>
+        /// The source for bindings made without one: legacy Input while the project's Active Input Handling includes
+        /// the Input Manager ("Input Manager (Old)" or "Both"), otherwise the Input System package's InputSystemSource.
+        /// </summary>
         public static IInputSource CreateDefaultSource()
         {
 #if ENABLE_LEGACY_INPUT_MANAGER || !RELIC_INPUT_SYSTEM
@@ -113,8 +200,14 @@ namespace Devlander.RelicEngine
 #endif
         }
 
+        /// <summary>
+        /// Raised when a binding changes: bound, rebound, cleared, reset or loaded.
+        /// </summary>
         public event Action Changed;
 
+        /// <summary>
+        /// Every action's current binding.
+        /// </summary>
         public IEnumerable<InputActionBinding> All
         {
             get
@@ -126,7 +219,9 @@ namespace Devlander.RelicEngine
             }
         }
 
-        // Registers the baseline default for an action and populates the active table if not already present.
+        /// <summary>
+        /// Registers the baseline default for an action and populates the active table if not already present.
+        /// </summary>
         public InputActionBinding RegisterDefault(
             string action,
             KeyCode primary,
@@ -160,6 +255,17 @@ namespace Devlander.RelicEngine
             return active[action];
         }
 
+        /// <summary>
+        /// Sets an action's current binding outright, replacing the one it had. Defaults (RegisterDefault) stay as they
+        /// were.
+        /// </summary>
+        /// <param name="action">The action's name; it can't be empty.</param>
+        /// <param name="primary">The main keyboard key.</param>
+        /// <param name="secondary">A second keyboard key.</param>
+        /// <param name="gamepadButton">A gamepad button.</param>
+        /// <param name="gamepadAxis">An axis that also triggers the action.</param>
+        /// <param name="axisThreshold">How far the axis must go; 0 means the default 0.5.</param>
+        /// <param name="customLabel">A HUD label to show instead of the keys.</param>
         public void Bind(
             string action,
             KeyCode primary,
@@ -188,6 +294,9 @@ namespace Devlander.RelicEngine
             Changed?.Invoke();
         }
 
+        /// <summary>
+        /// Changes an action's main key. False if there is no such action.
+        /// </summary>
         public bool RebindPrimary(string action, KeyCode key)
         {
             if (!TryGetMutable(action, out var binding)) return false;
@@ -196,6 +305,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
+        /// <summary>
+        /// Changes an action's second key. False if there is no such action.
+        /// </summary>
         public bool RebindSecondary(string action, KeyCode key)
         {
             if (!TryGetMutable(action, out var binding)) return false;
@@ -204,6 +316,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
+        /// <summary>
+        /// Changes an action's gamepad button. False if there is no such action.
+        /// </summary>
         public bool RebindGamepad(string action, KeyCode gamepadButton)
         {
             if (!TryGetMutable(action, out var binding)) return false;
@@ -212,6 +327,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
+        /// <summary>
+        /// Changes the axis that triggers an action and how far it must go. False if there is no such action.
+        /// </summary>
         public bool RebindGamepadAxis(string action, string axisName, float threshold = 0.5f)
         {
             if (!TryGetMutable(action, out var binding)) return false;
@@ -222,6 +340,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
+        /// <summary>
+        /// Unbinds an action's keys, button and axis, keeping the action. False if there is no such action.
+        /// </summary>
         public bool ClearBinding(string action)
         {
             if (!TryGetMutable(action, out var binding)) return false;
@@ -234,6 +355,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
+        /// <summary>
+        /// Puts every action back to its default binding (RegisterDefault). Actions without a default are dropped.
+        /// </summary>
         public void ResetToDefaults()
         {
             active.Clear();
@@ -246,6 +370,9 @@ namespace Devlander.RelicEngine
             Changed?.Invoke();
         }
 
+        /// <summary>
+        /// An action's current binding. False, with null, for an empty name or an unknown action.
+        /// </summary>
         public bool TryGet(string action, out InputActionBinding binding)
         {
             if (string.IsNullOrEmpty(action))
@@ -257,12 +384,18 @@ namespace Devlander.RelicEngine
             return active.TryGetValue(action, out binding);
         }
 
+        /// <summary>
+        /// Whether an action's binding differs from its default (or it has no default).
+        /// </summary>
         public bool IsCustomized(string action)
         {
             if (string.IsNullOrEmpty(action) || !active.TryGetValue(action, out var current)) return false;
             return !defaults.TryGetValue(action, out var def) || !current.Matches(def);
         }
 
+        /// <summary>
+        /// Whether any of the action's keys, its gamepad button or its axis is held this frame.
+        /// </summary>
         public bool IsHeld(string action)
         {
             if (!TryGet(action, out var b)) return false;
@@ -272,6 +405,9 @@ namespace Devlander.RelicEngine
                    || IsAxisActive(b);
         }
 
+        /// <summary>
+        /// Whether the action started this frame: a key or button went down, or its axis crossed the threshold.
+        /// </summary>
         public bool WasPressed(string action)
         {
             if (!TryGet(action, out var b)) return false;
@@ -283,6 +419,9 @@ namespace Devlander.RelicEngine
             return StepAxisEdge(b, out bool prev, out bool curr) && !prev && curr;
         }
 
+        /// <summary>
+        /// Whether the action ended this frame: a key or button came up, or its axis fell back past the threshold.
+        /// </summary>
         public bool WasReleased(string action)
         {
             if (!TryGet(action, out var b)) return false;
@@ -294,6 +433,9 @@ namespace Devlander.RelicEngine
             return StepAxisEdge(b, out bool prev, out bool curr) && prev && !curr;
         }
 
+        /// <summary>
+        /// Whether any of the actions is held.
+        /// </summary>
         public bool AnyHeld(params string[] actions)
         {
             if (actions == null) return false;
@@ -305,6 +447,9 @@ namespace Devlander.RelicEngine
             return false;
         }
 
+        /// <summary>
+        /// Whether any of the actions was pressed this frame.
+        /// </summary>
         public bool AnyPressed(params string[] actions)
         {
             if (actions == null) return false;
@@ -316,7 +461,10 @@ namespace Devlander.RelicEngine
             return false;
         }
 
-        // Forces axis edge tracking to advance immediately (useful when a test mutates a mock input source within one frame).
+        /// <summary>
+        /// Forces axis edge tracking to advance immediately (useful when a test mutates a mock input source within one
+        /// frame).
+        /// </summary>
         public void StepAxisEdges()
         {
             foreach (var pair in active)
@@ -334,8 +482,10 @@ namespace Devlander.RelicEngine
             }
         }
 
-        // Reads 2D movement from directional bindings, falling back to Unity's Horizontal/Vertical axes (gamepad stick &
-        // default WASD/Arrows) unless any movement direction has been remapped away from its default.
+        /// <summary>
+        /// Reads 2D movement from directional bindings, falling back to Unity's Horizontal/Vertical axes (gamepad stick
+        /// &amp; default WASD/Arrows) unless any movement direction has been remapped away from its default.
+        /// </summary>
         public Vector2 GetMoveVector(
             string leftAction,
             string rightAction,
@@ -369,6 +519,10 @@ namespace Devlander.RelicEngine
             return new Vector2(Mathf.Clamp(dx, -1f, 1f), Mathf.Clamp(dy, -1f, 1f));
         }
 
+        /// <summary>
+        /// The action's HUD label: its custom label, else its main key, second key, gamepad button or axis name, in
+        /// that order (the gamepad button first with preferGamepad). Empty for an unknown action.
+        /// </summary>
         public string GetLabel(string action, bool preferGamepad = false)
         {
             if (!TryGet(action, out var b)) return "";
@@ -380,6 +534,10 @@ namespace Devlander.RelicEngine
             return string.IsNullOrEmpty(b.gamepadAxis) ? "" : b.gamepadAxis;
         }
 
+        /// <summary>
+        /// Every key of the action, such as "E / Space" (and the gamepad button with includeGamepad), or its custom
+        /// label.
+        /// </summary>
         public string GetCombinedLabel(string action, string separator = " / ", bool includeGamepad = false)
         {
             if (!TryGet(action, out var b)) return "";
@@ -396,6 +554,10 @@ namespace Devlander.RelicEngine
             return string.Join(separator ?? " / ", parts);
         }
 
+        /// <summary>
+        /// A label for four movement actions: "WASD" for the default keys, otherwise their four labels joined by
+        /// slashes.
+        /// </summary>
         public string GetMoveLabel(string upAction, string downAction, string leftAction, string rightAction)
         {
             string u = GetLabel(upAction);
@@ -410,7 +572,9 @@ namespace Devlander.RelicEngine
             return $"{u}/{l}/{d}/{r}";
         }
 
-        // Captures the next pressed key (for interactive rebinding screens).
+        /// <summary>
+        /// Captures the next pressed key (for interactive rebinding screens).
+        /// </summary>
         public bool TryCaptureNextKey(out KeyCode key, bool includeGamepad = true, bool includeMouse = false)
         {
             for (int i = 0; i < AllKeyCodes.Length; i++)
@@ -430,8 +594,10 @@ namespace Devlander.RelicEngine
             return false;
         }
 
-        // Captures the next pressed key or gamepad button and rebinds the action (or cancels on cancelKey).
-        // Returns true once a key press has been handled (either rebound or cancelled).
+        /// <summary>
+        /// Captures the next pressed key or gamepad button and rebinds the action (or cancels on cancelKey). Returns
+        /// true once a key press has been handled (either rebound or cancelled).
+        /// </summary>
         public bool TryRebindFromNextKey(
             string action,
             out KeyCode captured,
@@ -465,6 +631,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
+        /// <summary>
+        /// The current bindings as JSON (an InputBindingSnapshot), for saving.
+        /// </summary>
         public string ToJson(bool prettyPrint = true)
         {
             var snapshot = new InputBindingSnapshot();
@@ -476,6 +645,10 @@ namespace Devlander.RelicEngine
             return JsonUtility.ToJson(snapshot, prettyPrint);
         }
 
+        /// <summary>
+        /// Replaces the bindings of the actions a saved snapshot lists, leaving the others. False, with a warning for
+        /// bad JSON, when nothing was loaded.
+        /// </summary>
         public bool LoadFromJson(string json)
         {
             if (string.IsNullOrWhiteSpace(json)) return false;
@@ -501,9 +674,15 @@ namespace Devlander.RelicEngine
             }
         }
 
+        /// <summary>
+        /// Whether a KeyCode is a gamepad button (JoystickButton0 to Joystick8Button19).
+        /// </summary>
         public static bool IsGamepadKey(KeyCode key) =>
             key >= KeyCode.JoystickButton0 && key <= KeyCode.Joystick8Button19;
 
+        /// <summary>
+        /// A short HUD name for a key, such as "Shift", "Space" or "A". Empty for KeyCode.None.
+        /// </summary>
         public static string FormatKey(KeyCode key)
         {
             switch (key)

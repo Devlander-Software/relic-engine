@@ -4,11 +4,16 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // Sound & area-music hub: gameplay code calls Play(id) for SFX and PlayMusic(trackId) for looping area music.
-    // Clips come from the game's resolver (a sound bank) when present, otherwise from procedural Chirp / AmbientLoop
-    // fallbacks so every hook is audible before real assets exist. Plays are counted so tests can assert hooks fire.
+    /// <summary>
+    /// Sound &amp; area-music hub: gameplay code calls Play(id) for SFX and PlayMusic(trackId) for looping area music.
+    /// Clips come from the game's resolver (a sound bank) when present, otherwise from procedural Chirp / AmbientLoop
+    /// fallbacks so every hook is audible before real assets exist. Plays are counted so tests can assert hooks fire.
+    /// </summary>
     public static class SoundHub
     {
+        /// <summary>
+        /// The music id for silence.
+        /// </summary>
         public const int NoMusic = -1;
 
         static readonly Dictionary<int, int> counts = new Dictionary<int, int>();
@@ -26,6 +31,9 @@ namespace Devlander.RelicEngine
         static bool fadingOut;
         static bool muted;
 
+        /// <summary>
+        /// The track last started with PlayMusic, or NoMusic after StopMusic (even while the old track fades out).
+        /// </summary>
         public static int CurrentMusicId { get; private set; } = NoMusic;
 
         // With domain reload turned off (Enter Play Mode Options), statics survive from one play session to the next.
@@ -45,45 +53,72 @@ namespace Devlander.RelicEngine
             fadingOut = false;
         }
 
+        /// <summary>
+        /// The overall volume, 0 to 1. A setting: it survives play sessions.
+        /// </summary>
         public static float MasterVolume
         {
             get => masterVolume;
             set { masterVolume = Mathf.Clamp01(value); SyncMusicVolume(); }
         }
 
+        /// <summary>
+        /// The sound-effect volume, 0 to 1, under MasterVolume.
+        /// </summary>
         public static float SfxVolume
         {
             get => sfxVolume;
             set => sfxVolume = Mathf.Clamp01(value);
         }
 
+        /// <summary>
+        /// The music volume, 0 to 1, under MasterVolume.
+        /// </summary>
         public static float MusicVolume
         {
             get => musicVolume;
             set { musicVolume = Mathf.Clamp01(value); SyncMusicVolume(); }
         }
 
+        /// <summary>
+        /// A temporary music level, 0 to 1, such as 0.45 while paused. Not a setting: it resets when play starts.
+        /// </summary>
         public static float MusicDuck
         {
             get => musicDuck;
             set { musicDuck = Mathf.Clamp01(value); SyncMusicVolume(); }
         }
 
+        /// <summary>
+        /// Silences everything, keeping the volumes.
+        /// </summary>
         public static bool Muted
         {
             get => muted;
             set { muted = value; SyncMusicVolume(); }
         }
 
+        /// <summary>
+        /// Flips Muted. Returns the new state.
+        /// </summary>
         public static bool ToggleMute()
         {
             Muted = !Muted;
             return Muted;
         }
 
+        /// <summary>
+        /// What sound effects play at: 0 when muted, else master x SFX.
+        /// </summary>
         public static float EffectiveSfxVolume => muted ? 0f : masterVolume * sfxVolume;
+        /// <summary>
+        /// What music plays at: 0 when muted, else master x music x duck.
+        /// </summary>
         public static float EffectiveMusicVolume => muted ? 0f : masterVolume * musicVolume * musicDuck;
 
+        /// <summary>
+        /// Puts the volumes back to 1 and unmutes.
+        /// </summary>
         public static void ResetAudioSettings()
         {
             masterVolume = 1f;
@@ -94,14 +129,28 @@ namespace Devlander.RelicEngine
             SyncMusicVolume();
         }
 
+        /// <summary>
+        /// How many times a sound effect has played this session, for tests.
+        /// </summary>
         public static int Count(int id) => counts.TryGetValue(id, out var n) ? n : 0;
+        /// <summary>
+        /// How many times a track has started this session, for tests.
+        /// </summary>
         public static int MusicCount(int trackId) => musicCounts.TryGetValue(trackId, out var n) ? n : 0;
 
+        /// <summary>
+        /// Forgets the sound-effect counts.
+        /// </summary>
         public static void ResetCounts() => counts.Clear();
+        /// <summary>
+        /// Forgets the track counts.
+        /// </summary>
         public static void ResetMusicCounts() => musicCounts.Clear();
 
-        // host: the object that carries the AudioSource (null plays nothing, e.g. headless before the game exists).
-        // bankClip: the real sound for the id, or null. placeholder: makes a stand-in clip for the id.
+        /// <summary>
+        /// host: the object that carries the AudioSource (null plays nothing, e.g. headless before the game exists).
+        /// bankClip: the real sound for the id, or null. placeholder: makes a stand-in clip for the id.
+        /// </summary>
         public static void Play(int id, GameObject host, Func<AudioClip> bankClip, Func<AudioClip> placeholder, float volume = 1f)
         {
             counts[id] = Count(id) + 1;
@@ -128,8 +177,10 @@ namespace Devlander.RelicEngine
             }
         }
 
-        // Starts or updates a looping area music track. Calling again with the active trackId preserves playback
-        // without restarting or incrementing MusicCount (unless the AudioSource was destroyed by a scene reload).
+        /// <summary>
+        /// Starts or updates a looping area music track. Calling again with the active trackId preserves playback
+        /// without restarting or incrementing MusicCount (unless the AudioSource was destroyed by a scene reload).
+        /// </summary>
         public static void PlayMusic(
             int trackId,
             GameObject host,
@@ -186,6 +237,9 @@ namespace Devlander.RelicEngine
             }
         }
 
+        /// <summary>
+        /// Stops the music, at once or fading out over fadeSeconds (call StepMusic every frame for fades).
+        /// </summary>
         public static void StopMusic(float fadeSeconds = 0f)
         {
             CurrentMusicId = NoMusic;
@@ -207,6 +261,10 @@ namespace Devlander.RelicEngine
             SyncMusicVolume();
         }
 
+        /// <summary>
+        /// Advances a music fade by deltaTime. Call it every frame; unscaled time keeps fades running while the game is
+        /// paused.
+        /// </summary>
         public static void StepMusic(float deltaTime)
         {
             if (musicSource == null || deltaTime <= 0f) return;
@@ -231,7 +289,10 @@ namespace Devlander.RelicEngine
             musicSource.volume = EffectiveMusicVolume * musicClipVolume * fade;
         }
 
-        // A short square/noise chirp sliding from one pitch to another. Placeholder sounds for games without audio yet.
+        /// <summary>
+        /// A short square/noise chirp sliding from one pitch to another. Placeholder sounds for games without audio
+        /// yet.
+        /// </summary>
         public static AudioClip Chirp(string name, int seed, float fromHz, float toHz, float seconds, float noise, int rate = 22050)
         {
             int n = Mathf.CeilToInt(seconds * rate);
@@ -253,7 +314,9 @@ namespace Devlander.RelicEngine
             return clip;
         }
 
-        // Generates a gentle seamlessly looping arpeggio pad from MIDI note numbers for areas without a bank clip.
+        /// <summary>
+        /// Generates a gentle seamlessly looping arpeggio pad from MIDI note numbers for areas without a bank clip.
+        /// </summary>
         public static AudioClip AmbientLoop(string name, int seed, int[] midiNotes, float noteSeconds = 0.45f, float brightness = 0.25f, int rate = 22050)
         {
             if (midiNotes == null || midiNotes.Length == 0) midiNotes = new[] { 60, 64, 67, 72 };

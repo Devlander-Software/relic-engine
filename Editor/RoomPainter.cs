@@ -5,13 +5,17 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine.Editor
 {
-    // What the room inspector's painter does to a room's rows, kept apart from the editor UI so it can be tested.
-    // Cells are (col, row) with col 0 the west edge and row 0 the south edge, as RoomDefBase.At reads them; rows are
-    // stored north row first.
+    /// <summary>
+    /// What the room inspector's painter does to a room's rows, kept apart from the editor UI so it can be tested.
+    /// Cells are (col, row) with col 0 the west edge and row 0 the south edge, as RoomDefBase.At reads them; rows are
+    /// stored north row first.
+    /// </summary>
     public static class RoomPainter
     {
-        // Rows of exactly grid.Rows strings of grid.Cols characters: missing rows and characters become fill, extra ones
-        // are dropped. Returns a new array.
+        /// <summary>
+        /// Rows of exactly grid.Rows strings of grid.Cols characters: missing rows and characters become fill, extra
+        /// ones are dropped. Returns a new array.
+        /// </summary>
         public static string[] Fit(string[] rows, RoomGrid grid, char fill = RoomDefBase.Wall)
         {
             if (grid == null) throw new ArgumentNullException(nameof(grid));
@@ -25,7 +29,9 @@ namespace Devlander.RelicEngine.Editor
             return fitted;
         }
 
-        // The tile at a cell, or false outside the grid or where the rows are too short to hold it.
+        /// <summary>
+        /// The tile at a cell, or false outside the grid or where the rows are too short to hold it.
+        /// </summary>
         public static bool TryGetTile(string[] rows, RoomGrid grid, Vector2Int cell, out char tile)
         {
             tile = default;
@@ -36,13 +42,17 @@ namespace Devlander.RelicEngine.Editor
             return true;
         }
 
-        // The rows with one cell set to tile, fitted to the grid first (Fit). Null when the cell is outside the grid or
-        // already holds that tile, so the caller knows nothing changed.
+        /// <summary>
+        /// The rows with one cell set to tile, fitted to the grid first (Fit). Null when the cell is outside the grid
+        /// or already holds that tile, so the caller knows nothing changed.
+        /// </summary>
         public static string[] Paint(string[] rows, RoomGrid grid, Vector2Int cell, char tile) =>
             PaintLine(rows, grid, cell, cell, tile);
 
-        // The rows with every cell on the straight line from one cell to another set to tile, for a drag that moved more
-        // than a cell between two events. Null when nothing changes.
+        /// <summary>
+        /// The rows with every cell on the straight line from one cell to another set to tile, for a drag that moved
+        /// more than a cell between two events. Null when nothing changes.
+        /// </summary>
         public static string[] PaintLine(string[] rows, RoomGrid grid, Vector2Int from, Vector2Int to, char tile)
         {
             if (grid == null) throw new ArgumentNullException(nameof(grid));
@@ -66,7 +76,9 @@ namespace Devlander.RelicEngine.Editor
             return painted;
         }
 
-        // The cells from one to another along a straight line, both ends included (Bresenham).
+        /// <summary>
+        /// The cells from one to another along a straight line, both ends included (Bresenham).
+        /// </summary>
         public static IEnumerable<Vector2Int> Line(Vector2Int from, Vector2Int to)
         {
             int dx = Math.Abs(to.x - from.x), dy = -Math.Abs(to.y - from.y);
@@ -87,9 +99,11 @@ namespace Devlander.RelicEngine.Editor
         static readonly Regex UnknownTilePattern = new Regex(@"row (\d+) has unknown tile '(.)'");
         static readonly Regex HalfOpenPattern = new Regex(@"^(West|East|North|South) doorway is half open");
 
-        // The cells that validation messages name: "(col,row)" anywhere in a message, the tiles an "unknown tile" message
-        // means in its row, a half-open doorway's two tiles, and every start tile when there is more than one. The room
-        // inspector outlines them.
+        /// <summary>
+        /// The cells that validation messages name: "(col,row)" anywhere in a message, the tiles an "unknown tile"
+        /// message means in its row, a half-open doorway's two tiles, and every start tile when there is more than one.
+        /// The room inspector outlines them.
+        /// </summary>
         public static HashSet<Vector2Int> CellsNamedBy(IEnumerable<string> errors, string[] rows, RoomGrid grid)
         {
             if (grid == null) throw new ArgumentNullException(nameof(grid));

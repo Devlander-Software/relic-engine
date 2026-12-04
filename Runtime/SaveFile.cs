@@ -5,36 +5,54 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // One save slot as JSON. The payload type is the game's own [Serializable] class. A crash or power cut while
-    // saving never loses the last good save: the new data is written to "<save>.tmp" and flushed to disk, the current
-    // save is copied to "<save>.bak", and the .tmp then replaces the save in a single rename. If the save is missing
-    // or unreadable, Load falls back to the .tmp and then the .bak.
+    /// <summary>
+    /// One save slot as JSON. The payload type is the game's own [Serializable] class. A crash or power cut while
+    /// saving never loses the last good save: the new data is written to "&lt;save&gt;.tmp" and flushed to disk, the
+    /// current save is copied to "&lt;save&gt;.bak", and the .tmp then replaces the save in a single rename. If the
+    /// save is missing or unreadable, Load falls back to the .tmp and then the .bak.
+    /// </summary>
     public sealed class SaveFile
     {
         string path;
         readonly string fileName;
 
-        // fileName is placed in Application.persistentDataPath unless Path is set to something else (tests do).
+        /// <summary>
+        /// fileName is placed in Application.persistentDataPath unless Path is set to something else (tests do).
+        /// </summary>
         public SaveFile(string fileName)
         {
             this.fileName = string.IsNullOrWhiteSpace(fileName) ? "save.json" : fileName;
         }
 
+        /// <summary>
+        /// Where the save lives. Defaults to the file name in Application.persistentDataPath; tests set it somewhere
+        /// temporary.
+        /// </summary>
         public string Path
         {
             get => path ??= System.IO.Path.Combine(Application.persistentDataPath, fileName);
             set => path = value;
         }
 
-        // The new save while it's being written. Left behind only if a save was interrupted.
+        /// <summary>
+        /// The new save while it's being written. Left behind only if a save was interrupted.
+        /// </summary>
         public string TempPath => Path + ".tmp";
 
-        // The previous save, kept each time a save replaces it.
+        /// <summary>
+        /// The previous save, kept each time a save replaces it.
+        /// </summary>
         public string BackupPath => Path + ".bak";
 
-        // There is something to load: the save itself, or a .tmp or .bak that Load can fall back to.
+        /// <summary>
+        /// There is something to load: the save itself, or a .tmp or .bak that Load can fall back to.
+        /// </summary>
         public bool Exists => File.Exists(Path) || File.Exists(TempPath) || File.Exists(BackupPath);
 
+        /// <summary>
+        /// Writes data as JSON: first to TempPath, then the old save is copied to BackupPath (if it reads), and the new
+        /// one replaces it.
+        /// </summary>
         public void Save<T>(T data) where T : class
         {
             WriteToDisk(TempPath, JsonUtility.ToJson(data, true));
@@ -63,8 +81,10 @@ namespace Devlander.RelicEngine
             }
         }
 
-        // The save, or if it's missing or unreadable, the .tmp (newest) and then the .bak (the save before).
-        // Null when none of them can be read.
+        /// <summary>
+        /// The save, or if it's missing or unreadable, the .tmp (newest) and then the .bak (the save before). Null when
+        /// none of them can be read.
+        /// </summary>
         public T Load<T>() where T : class
         {
             if (TryRead(Path, out T data))
@@ -84,7 +104,9 @@ namespace Devlander.RelicEngine
             return null;
         }
 
-        // Removes the save and its .tmp and .bak.
+        /// <summary>
+        /// Removes the save and its .tmp and .bak.
+        /// </summary>
         public void Delete()
         {
             foreach (string file in new[] { Path, TempPath, BackupPath })
@@ -129,18 +151,36 @@ namespace Devlander.RelicEngine
         }
     }
 
-    // Where a player stood: a room cell in a world, and the position inside the room. RoomSession makes and resolves these.
+    /// <summary>
+    /// Where a player stood: a room cell in a world, and the position inside the room. RoomSession makes and resolves
+    /// these.
+    /// </summary>
     [Serializable]
     public class RoomRef
     {
-        public string world;      // the world's id (WorldDefBase.Id)
-        public int x, y;          // grid cell in that world
-        public Vector3 local;     // position inside the room
+        /// <summary>
+        /// the world's id (WorldDefBase.Id)
+        /// </summary>
+        public string world;
+        /// <summary>
+        /// grid cell in that world
+        /// </summary>
+        public int x, y;
+        /// <summary>
+        /// position inside the room
+        /// </summary>
+        public Vector3 local;
 
+        /// <summary>
+        /// An empty reference, for JSON.
+        /// </summary>
         public RoomRef()
         {
         }
 
+        /// <summary>
+        /// A spot in a world's room: the world's id, the room's grid cell and the position inside it.
+        /// </summary>
         public RoomRef(string world, Vector2Int cell, Vector3 local)
         {
             this.world = world;
@@ -149,8 +189,14 @@ namespace Devlander.RelicEngine
             this.local = local;
         }
 
+        /// <summary>
+        /// The room's grid cell as a Vector2Int.
+        /// </summary>
         public Vector2Int Cell => new Vector2Int(x, y);
 
+        /// <summary>
+        /// "&lt;world&gt; (x,y) at &lt;local&gt;", for logs.
+        /// </summary>
         public override string ToString() => $"{world} ({x},{y}) at {local}";
     }
 }

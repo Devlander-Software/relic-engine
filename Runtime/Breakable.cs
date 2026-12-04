@@ -3,63 +3,134 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // A kind of damage an actor or projectile deals to obstacles and enemies. The engine defines one, Throw, which
-    // ThrownObstacleBase deals when a thrown object lands. A game defines its own, usually as static readonly fields:
-    //     public static readonly DamageKind Sword = new DamageKind(0, "Sword");
-    // Kinds are equal when their ids are; ids from 0 up are the game's, and Throw's is -1. default(DamageKind) has id 0,
-    // so a game's first kind is what an unset value means.
+    /// <summary>
+    /// A kind of damage an actor or projectile deals to obstacles and enemies. The engine defines one, Throw, which
+    /// ThrownObstacleBase deals when a thrown object lands. A game defines its own, usually as static readonly fields:
+    /// public static readonly DamageKind Sword = new DamageKind(0, "Sword"); Kinds are equal when their ids are; ids
+    /// from 0 up are the game's, and Throw's is -1. default(DamageKind) has id 0, so a game's first kind is what an
+    /// unset value means.
+    /// </summary>
     public readonly struct DamageKind : IEquatable<DamageKind>
     {
+        /// <summary>
+        /// A kind of damage with a game-chosen id (0 and up; the engine uses negative ids) and a name for logs.
+        /// </summary>
         public DamageKind(int id, string name)
         {
             Id = id;
             Name = name;
         }
 
+        /// <summary>
+        /// The id that identifies the kind: two kinds are equal when their ids are.
+        /// </summary>
         public int Id { get; }
+        /// <summary>
+        /// A name for logs and ToString.
+        /// </summary>
         public string Name { get; }
 
-        // A thrown object hitting something (ThrownObstacleBase).
+        /// <summary>
+        /// A thrown object hitting something (ThrownObstacleBase).
+        /// </summary>
         public static readonly DamageKind Throw = new DamageKind(-1, "Throw");
 
+        /// <summary>
+        /// Equal when the ids are.
+        /// </summary>
         public bool Equals(DamageKind other) => Id == other.Id;
+        /// <summary>
+        /// Equal when the other is a DamageKind with the same id.
+        /// </summary>
         public override bool Equals(object obj) => obj is DamageKind other && Equals(other);
+        /// <summary>
+        /// The id.
+        /// </summary>
         public override int GetHashCode() => Id;
+        /// <summary>
+        /// Equal when the ids are.
+        /// </summary>
         public static bool operator ==(DamageKind a, DamageKind b) => a.Id == b.Id;
+        /// <summary>
+        /// Different when the ids are.
+        /// </summary>
         public static bool operator !=(DamageKind a, DamageKind b) => a.Id != b.Id;
+        /// <summary>
+        /// The name, or "damage &lt;id&gt;" without one.
+        /// </summary>
         public override string ToString() => string.IsNullOrEmpty(Name) ? $"damage {Id}" : Name;
     }
 
-    // An obstacle or entity in the world that can be lifted, held above an actor's head, and thrown.
+    /// <summary>
+    /// An obstacle or entity in the world that can be lifted, held above an actor's head, and thrown.
+    /// </summary>
     public interface ILiftable
     {
+        /// <summary>
+        /// Whether it can be picked up at all.
+        /// </summary>
         bool Liftable { get; }
+        /// <summary>
+        /// What the actor needs to lift it (a verb or item condition).
+        /// </summary>
         string LiftCondition { get; }
+        /// <summary>
+        /// Picks it up and carries it at holder.
+        /// </summary>
         void Lift(Transform holder);
     }
 
-    // An obstacle that reacts to incoming damage and can be broken or shattered.
+    /// <summary>
+    /// An obstacle that reacts to incoming damage and can be broken or shattered.
+    /// </summary>
     public interface IBreakableObstacle
     {
+        /// <summary>
+        /// Whether this kind of damage breaks it.
+        /// </summary>
         bool BreaksFrom(DamageKind damage);
+        /// <summary>
+        /// Hits it with damage. True when it broke.
+        /// </summary>
         bool Hit(DamageKind damage);
+        /// <summary>
+        /// Breaks it now.
+        /// </summary>
         void Shatter();
     }
 
-    // Receiver interface for anything that can be damaged by a thrown projectile or attack.
+    /// <summary>
+    /// Receiver interface for anything that can be damaged by a thrown projectile or attack.
+    /// </summary>
     public interface IDamageReceiver
     {
+        /// <summary>
+        /// Takes damage of a kind from a position (for knockback direction).
+        /// </summary>
         void Hit(Vector3 fromPosition, int damage, DamageKind kind);
     }
 
-    // Base class for solid tile obstacles that react to specific tools / damage types or can be lifted.
+    /// <summary>
+    /// Base class for solid tile obstacles that react to specific tools / damage types or can be lifted.
+    /// </summary>
     public abstract class BreakableObstacleBase : MonoBehaviour, ILiftable, IBreakableObstacle
     {
+        /// <summary>
+        /// Whether it can be picked up. False by default.
+        /// </summary>
         public virtual bool Liftable => false;
+        /// <summary>
+        /// What the actor needs to lift it. "lift" (a verb the game defines) by default.
+        /// </summary>
         public virtual string LiftCondition => "lift";
+        /// <summary>
+        /// Where it sits relative to the holder while carried: above the head by default.
+        /// </summary>
         public virtual Vector3 CarryOffset => new Vector3(0f, 1.55f, 0f);
 
-        // Held above the player's head: its collider (3D or 2D) is disabled and it is parented to the holder.
+        /// <summary>
+        /// Held above the player's head: its collider (3D or 2D) is disabled and it is parented to the holder.
+        /// </summary>
         public virtual void Lift(Transform holder)
         {
             var col = GetComponent<Collider>();
@@ -79,9 +150,14 @@ namespace Devlander.RelicEngine
             transform.localRotation = Quaternion.identity;
         }
 
+        /// <summary>
+        /// Whether this kind of damage breaks it, such as a bomb for a cracked wall.
+        /// </summary>
         public abstract bool BreaksFrom(DamageKind damage);
 
-        // Returns whether it broke from this damage.
+        /// <summary>
+        /// Returns whether it broke from this damage.
+        /// </summary>
         public virtual bool Hit(DamageKind damage)
         {
             if (!BreaksFrom(damage))
@@ -93,7 +169,9 @@ namespace Devlander.RelicEngine
             return true;
         }
 
-        // Breaks the obstacle, marks persistent state if applicable, and destroys the game object.
+        /// <summary>
+        /// Breaks the obstacle, marks persistent state if applicable, and destroys the game object.
+        /// </summary>
         public virtual void Shatter()
         {
             OnShatter();
@@ -101,12 +179,16 @@ namespace Devlander.RelicEngine
             Destroy(gameObject);
         }
 
-        // Game-specific visual/audio feedback and item drops.
+        /// <summary>
+        /// Game-specific visual/audio feedback and item drops.
+        /// </summary>
         protected virtual void OnShatter() { }
     }
 
-    // Base class for a lifted obstacle in flight. It flies straight until it hits a target,
-    // obstacle, or exceeds its range, then shatters.
+    /// <summary>
+    /// Base class for a lifted obstacle in flight. It flies straight until it hits a target, obstacle, or exceeds its
+    /// range, then shatters.
+    /// </summary>
     public abstract class ThrownObstacleBase : MonoBehaviour
     {
         protected virtual float Speed => 11f;
@@ -115,11 +197,22 @@ namespace Devlander.RelicEngine
         protected virtual float Height => 0.8f;
         protected virtual float FloorY => 0f;
 
+        /// <summary>
+        /// The direction it flies in.
+        /// </summary>
         public Vector3 Direction { get; protected set; }
+        /// <summary>
+        /// How far it has flown since Launch.
+        /// </summary>
         public float Travelled { get; protected set; }
+        /// <summary>
+        /// The obstacle being thrown, which shatters when the flight ends.
+        /// </summary>
         public BreakableObstacleBase Obstacle { get; protected set; }
 
-        // False until Launch: a thrown object added ahead of time stays put and doesn't use up its range.
+        /// <summary>
+        /// False until Launch: a thrown object added ahead of time stays put and doesn't use up its range.
+        /// </summary>
         public bool Launched { get; private set; }
 
         Vector3 launchedFrom;
@@ -134,6 +227,13 @@ namespace Devlander.RelicEngine
             }
         }
 
+        /// <summary>
+        /// Starts the flight.
+        /// </summary>
+        /// <param name="obstacle">The lifted obstacle being thrown.</param>
+        /// <param name="roomRoot">The room it flies in; it is parented there.</param>
+        /// <param name="from">Where it leaves from; it flies at Height above the floor.</param>
+        /// <param name="direction">Which way it flies (normalized).</param>
         public virtual void Launch(BreakableObstacleBase obstacle, Transform roomRoot, Vector3 from, Vector3 direction)
         {
             Obstacle = obstacle;
@@ -211,12 +311,19 @@ namespace Devlander.RelicEngine
             return false;
         }
 
-        // Game-specific entity hit check (e.g. Enemy).
+        /// <summary>
+        /// Game-specific entity hit check (e.g. Enemy).
+        /// </summary>
         protected virtual bool OnHitTarget(Collider hit) => false;
 
-        // Game-specific world / wall geometry layer check.
+        /// <summary>
+        /// Game-specific world / wall geometry layer check.
+        /// </summary>
         protected virtual bool IsWorldGeometry(Collider hit) => false;
 
+        /// <summary>
+        /// Ends the flight: drops it to the floor and shatters the obstacle.
+        /// </summary>
         public virtual void Shatter()
         {
             enabled = false;

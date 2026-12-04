@@ -4,16 +4,31 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine
 {
-    // Implemented by world objects (statues, gates, shrines) that react when an instrument or melody is played nearby.
+    /// <summary>
+    /// Implemented by world objects (statues, gates, shrines) that react when an instrument or melody is played nearby.
+    /// </summary>
     public interface ISongTrigger
     {
-        // Returns true if this object reacted to the song (melodyId 0 = basic instrument tune).
+        /// <summary>
+        /// Returns true if this object reacted to the song (melodyId 0 = basic instrument tune).
+        /// </summary>
         bool OnSongPlayed(IActor actor, int melodyId);
     }
 
-    // Finds nearby ISongTrigger components and dispatches a played song once per trigger.
+    /// <summary>
+    /// Finds nearby ISongTrigger components and dispatches a played song once per trigger.
+    /// </summary>
     public static class SongTriggerUtility
     {
+        /// <summary>
+        /// Plays a song to every ISongTrigger with a 3D collider within radius, once each.
+        /// </summary>
+        /// <param name="origin">Where the song is played.</param>
+        /// <param name="radius">How far it carries.</param>
+        /// <param name="layerMask">Which physics layers to search.</param>
+        /// <param name="actor">Who played it.</param>
+        /// <param name="melodyId">Which melody; 0 is the basic instrument tune.</param>
+        /// <returns>Whether anything reacted.</returns>
         public static bool TriggerNearby(Vector3 origin, float radius, int layerMask, IActor actor, int melodyId = 0)
         {
             var seen = new HashSet<ISongTrigger>();
@@ -30,16 +45,40 @@ namespace Devlander.RelicEngine
         }
     }
 
-    // A named warp destination inside a world grid (such as a watcher or warp stone).
+    /// <summary>
+    /// A named warp destination inside a world grid (such as a watcher or warp stone).
+    /// </summary>
     public readonly struct WarpPoint : IEquatable<WarpPoint>
     {
+        /// <summary>
+        /// The point's id, "&lt;world id&gt;/&lt;room id&gt;/&lt;col&gt;,&lt;row&gt;" (MakeId); discoveries and saves
+        /// use it.
+        /// </summary>
         public readonly string Id;
+        /// <summary>
+        /// A name to show, such as the room's name.
+        /// </summary>
         public readonly string DisplayName;
-        public readonly string WorldId;      // the world's WorldDefBase.Id
+        /// <summary>
+        /// the world's WorldDefBase.Id
+        /// </summary>
+        public readonly string WorldId;
+        /// <summary>
+        /// The room's cell in the world's grid.
+        /// </summary>
         public readonly Vector2Int GridCell;
+        /// <summary>
+        /// The warp tile in the room (column from the west edge, row from the south edge).
+        /// </summary>
         public readonly Vector2Int TileCell;
+        /// <summary>
+        /// Where a warp lands, relative to the room's centre.
+        /// </summary>
         public readonly Vector3 LandingOffset;
 
+        /// <summary>
+        /// A warp point; see the fields for what each part is.
+        /// </summary>
         public WarpPoint(string id, string displayName, string worldId, Vector2Int gridCell, Vector2Int tileCell, Vector3 landingOffset)
         {
             Id = id;
@@ -50,29 +89,57 @@ namespace Devlander.RelicEngine
             LandingOffset = landingOffset;
         }
 
+        /// <summary>
+        /// The world's id. Deprecated: use WorldId.
+        /// </summary>
         [Obsolete("Use WorldId. It holds the world's WorldDefBase.Id, which is the asset name only while the world's id is blank.")]
         public string WorldName => WorldId;
 
-        // "<world id>/<room id>/<col>,<row>".
+        /// <summary>
+        /// "&lt;world id&gt;/&lt;room id&gt;/&lt;col&gt;,&lt;row&gt;".
+        /// </summary>
         public static string MakeId(string worldId, string roomId, int col, int row) =>
             $"{worldId}/{roomId}/{col},{row}";
 
+        /// <summary>
+        /// Equal when the ids are.
+        /// </summary>
         public bool Equals(WarpPoint other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
+        /// <summary>
+        /// Equal when the other is a WarpPoint with the same id.
+        /// </summary>
         public override bool Equals(object obj) => obj is WarpPoint other && Equals(other);
+        /// <summary>
+        /// A hash of the id.
+        /// </summary>
         public override int GetHashCode() => Id != null ? StringComparer.Ordinal.GetHashCode(Id) : 0;
     }
 
-    // Tracks all warp points in a set of worlds, which ones the player has discovered, and cycles between them.
+    /// <summary>
+    /// Tracks all warp points in a set of worlds, which ones the player has discovered, and cycles between them.
+    /// </summary>
     public class WarpRegistry
     {
         readonly List<WarpPoint> points = new List<WarpPoint>();
         readonly Dictionary<string, int> indexById = new Dictionary<string, int>(StringComparer.Ordinal);
         readonly HashSet<string> discovered = new HashSet<string>(StringComparer.Ordinal);
 
+        /// <summary>
+        /// Every registered point, in registration order.
+        /// </summary>
         public IReadOnlyList<WarpPoint> All => points;
+        /// <summary>
+        /// How many points are registered.
+        /// </summary>
         public int Count => points.Count;
+        /// <summary>
+        /// The ids discovered so far, registered or not.
+        /// </summary>
         public IEnumerable<string> DiscoveredIds => discovered;
 
+        /// <summary>
+        /// How many registered points have been discovered.
+        /// </summary>
         public int DiscoveredCount
         {
             get
@@ -87,6 +154,9 @@ namespace Devlander.RelicEngine
             }
         }
 
+        /// <summary>
+        /// Forgets every point and every discovery.
+        /// </summary>
         public void Clear()
         {
             points.Clear();
@@ -94,8 +164,14 @@ namespace Devlander.RelicEngine
             discovered.Clear();
         }
 
+        /// <summary>
+        /// Forgets the discoveries, keeping the points (a new game).
+        /// </summary>
         public void ClearDiscovered() => discovered.Clear();
 
+        /// <summary>
+        /// Adds a point, or replaces the one with the same id. Throws for an empty id.
+        /// </summary>
         public void Register(WarpPoint point)
         {
             if (string.IsNullOrEmpty(point.Id))
@@ -113,7 +189,9 @@ namespace Devlander.RelicEngine
             points.Add(point);
         }
 
-        // Scans rooms across linked worlds for tiles matching warpTile and registers each as a WarpPoint.
+        /// <summary>
+        /// Scans rooms across linked worlds for tiles matching warpTile and registers each as a WarpPoint.
+        /// </summary>
         public int RegisterFromWorlds(
             IEnumerable<WorldDefBase> worlds,
             char warpTile,
@@ -150,8 +228,14 @@ namespace Devlander.RelicEngine
             return added;
         }
 
+        /// <summary>
+        /// Marks a point discovered. True when it wasn't before.
+        /// </summary>
         public bool Discover(string id) => !string.IsNullOrEmpty(id) && discovered.Add(id);
 
+        /// <summary>
+        /// Discovers every point in a room. Returns how many were new.
+        /// </summary>
         public int DiscoverInRoom(string worldId, int gridX, int gridY)
         {
             if (string.IsNullOrEmpty(worldId)) return 0;
@@ -168,8 +252,14 @@ namespace Devlander.RelicEngine
             return newly;
         }
 
+        /// <summary>
+        /// Whether a point has been discovered.
+        /// </summary>
         public bool IsDiscovered(string id) => !string.IsNullOrEmpty(id) && discovered.Contains(id);
 
+        /// <summary>
+        /// The registered point with this id, if there is one.
+        /// </summary>
         public bool TryGet(string id, out WarpPoint point)
         {
             if (!string.IsNullOrEmpty(id) && indexById.TryGetValue(id, out int idx))
@@ -182,6 +272,9 @@ namespace Devlander.RelicEngine
             return false;
         }
 
+        /// <summary>
+        /// The first registered point in a room, if there is one.
+        /// </summary>
         public bool TryGetInRoom(string worldId, int gridX, int gridY, out WarpPoint point)
         {
             for (int i = 0; i < points.Count; i++)
@@ -198,6 +291,9 @@ namespace Devlander.RelicEngine
             return false;
         }
 
+        /// <summary>
+        /// The discovered points, in registration order.
+        /// </summary>
         public List<WarpPoint> GetDiscovered()
         {
             var result = new List<WarpPoint>();
@@ -209,7 +305,10 @@ namespace Devlander.RelicEngine
             return result;
         }
 
-        // Cycles to the next discovered warp point after the current room, or returns the first discovered point if outside a warp room.
+        /// <summary>
+        /// Cycles to the next discovered warp point after the current room, or returns the first discovered point if
+        /// outside a warp room.
+        /// </summary>
         public bool TryGetNextDiscovered(string currentWorldId, Vector2Int currentGridCell, out WarpPoint next)
         {
             var list = GetDiscovered();
@@ -232,8 +331,10 @@ namespace Devlander.RelicEngine
             return true;
         }
 
-        // Writes the discovered warp points into a save (AdventureSaveState.warps), in the order they were registered.
-        // An id discovered without a registered point isn't written.
+        /// <summary>
+        /// Writes the discovered warp points into a save (AdventureSaveState.warps), in the order they were registered.
+        /// An id discovered without a registered point isn't written.
+        /// </summary>
         public void CaptureState(AdventureSaveState state)
         {
             if (state == null) throw new ArgumentNullException(nameof(state));
@@ -244,8 +345,11 @@ namespace Devlander.RelicEngine
             }
         }
 
-        // Replaces what has been discovered with the warp points a save lists, and returns how many it restored. Register
-        // the points first: an id with no registered point (its room or world was removed since the save) is skipped.
+        /// <summary>
+        /// Replaces what has been discovered with the warp points a save lists, and returns how many it restored.
+        /// Register the points first: an id with no registered point (its room or world was removed since the save) is
+        /// skipped.
+        /// </summary>
         public int RestoreState(AdventureSaveState state)
         {
             if (state == null) throw new ArgumentNullException(nameof(state));
@@ -260,6 +364,10 @@ namespace Devlander.RelicEngine
             return restored;
         }
 
+        /// <summary>
+        /// Replaces the discoveries with these ids, registered or not. RestoreState is the save-model version, which
+        /// keeps only registered ids.
+        /// </summary>
         public void RestoreDiscovered(IEnumerable<string> ids)
         {
             discovered.Clear();

@@ -4,10 +4,12 @@ using UnityEngine;
 
 namespace Devlander.RelicEngine.Editor
 {
-    // The room inspector: the fields (rows stay editable as text), a paintable grid, the tile legend (each tile's colour,
-    // character, description and what passing it takes), and any validation problems, with the cells they name outlined.
-    // Paint: pick a tile from the palette, then click or drag on the grid. Right-click a cell to pick its tile. Every stroke
-    // is one undo step.
+    /// <summary>
+    /// The room inspector: the fields (rows stay editable as text), a paintable grid, the tile legend (each tile's
+    /// colour, character, description and what passing it takes), and any validation problems, with the cells they name
+    /// outlined. Paint: pick a tile from the palette, then click or drag on the grid. Right-click a cell to pick its
+    /// tile. Every stroke is one undo step.
+    /// </summary>
     [CustomEditor(typeof(RoomDefBase), true)]
     public class RoomDefBaseEditor : UnityEditor.Editor
     {
@@ -25,8 +27,10 @@ namespace Devlander.RelicEngine.Editor
 
         void OnEnable() => world = FindWorld(target as RoomDefBase);
 
-        // The world asset that holds this room, so a room of a world with rooms of its own size is checked at that size.
-        // Null for a room no world asset holds.
+        /// <summary>
+        /// The world asset that holds this room, so a room of a world with rooms of its own size is checked at that
+        /// size. Null for a room no world asset holds.
+        /// </summary>
         public static WorldDefBase FindWorld(RoomDefBase room)
         {
             if (room == null || !EditorUtility.IsPersistent(room)) return null;
@@ -39,6 +43,9 @@ namespace Devlander.RelicEngine.Editor
             return null;
         }
 
+        /// <summary>
+        /// The default inspector, then the tile legend, the paint grid and the validation problems.
+        /// </summary>
         public override void OnInspectorGUI()
         {
             DrawDefaultInspector();
@@ -213,7 +220,9 @@ namespace Devlander.RelicEngine.Editor
             }
         }
 
-        // One legend line: the character, its description and what passing it takes, such as "~  water (needs swim)".
+        /// <summary>
+        /// One legend line: the character, its description and what passing it takes, such as "~ water (needs swim)".
+        /// </summary>
         public static string LegendEntry(TileSet tiles, char tile)
         {
             string description = tiles.DescriptionOf(tile);

@@ -9,8 +9,10 @@ using UnityEngine.InputSystem.LowLevel;
 
 namespace Devlander.RelicEngine
 {
-    // How InputBindings' KeyCodes map onto the Input System's keyboard, mouse and standard gamepad. The tables are plain
-    // names, so they compile, and can be tested, in projects without the Input System package.
+    /// <summary>
+    /// How InputBindings' KeyCodes map onto the Input System's keyboard, mouse and standard gamepad. The tables are
+    /// plain names, so they compile, and can be tested, in projects without the Input System package.
+    /// </summary>
     public static class InputSystemMap
     {
         // The standard gamepad layout behind JoystickButton0-9, matching InputBindings.FormatKey's labels:
@@ -20,8 +22,11 @@ namespace Devlander.RelicEngine
             "South", "East", "West", "North", "LeftShoulder", "RightShoulder", "Select", "Start", "LeftStick", "RightStick",
         };
 
-        // The Input System Key name for a keyboard KeyCode ("A", "Digit1", "LeftShift", "Enter"), or null. Characters typed
-        // with Shift (Exclaim, Plus, Colon...) and a few legacy codes (Clear, Help, SysReq, Break) have no key of their own.
+        /// <summary>
+        /// The Input System Key name for a keyboard KeyCode ("A", "Digit1", "LeftShift", "Enter"), or null. Characters
+        /// typed with Shift (Exclaim, Plus, Colon...) and a few legacy codes (Clear, Help, SysReq, Break) have no key
+        /// of their own.
+        /// </summary>
         public static string KeyName(KeyCode key)
         {
             if (key >= KeyCode.A && key <= KeyCode.Z) return key.ToString();
@@ -87,9 +92,11 @@ namespace Devlander.RelicEngine
             return name.Length >= 2 && name[0] == 'F' && char.IsDigit(name[1]) ? name : null;
         }
 
-        // The Input System GamepadButton name for a joystick button, or null. JoystickButton0-9 mean any gamepad (gamepad
-        // is -1); Joystick1Button0-9 to Joystick8Button0-9 mean gamepad 0 to 7, in Gamepad.all order. Buttons 10-19 have
-        // no standard meaning and map to nothing.
+        /// <summary>
+        /// The Input System GamepadButton name for a joystick button, or null. JoystickButton0-9 mean any gamepad
+        /// (gamepad is -1); Joystick1Button0-9 to Joystick8Button0-9 mean gamepad 0 to 7, in Gamepad.all order. Buttons
+        /// 10-19 have no standard meaning and map to nothing.
+        /// </summary>
         public static string GamepadButtonName(KeyCode key, out int gamepad)
         {
             gamepad = -1;
@@ -107,7 +114,9 @@ namespace Devlander.RelicEngine
             return StandardButtons[index];
         }
 
-        // "Left", "Right", "Middle", "Back" or "Forward" for Mouse0 to Mouse4, or null.
+        /// <summary>
+        /// "Left", "Right", "Middle", "Back" or "Forward" for Mouse0 to Mouse4, or null.
+        /// </summary>
         public static string MouseButtonName(KeyCode key)
         {
             switch (key)
@@ -123,12 +132,14 @@ namespace Devlander.RelicEngine
     }
 
 #if RELIC_INPUT_SYSTEM
-    // InputBindings' source for projects that use the Input System package (com.unity.inputsystem), including projects
-    // whose Active Input Handling is the Input System only, where UnityEngine.Input throws. It reads the keyboard, the
-    // mouse and every Gamepad, so devices that exist only in the Input System (on-screen controls, virtual or mirrored
-    // gamepads) work too. KeyCodes map through InputSystemMap. "Horizontal" and "Vertical" read the left stick of whichever
-    // gamepad is pushed furthest; add other axes with SetAxis. Presses and releases count per Input System update, so
-    // keep the default update mode (dynamic update) for per-frame results.
+    /// <summary>
+    /// InputBindings' source for projects that use the Input System package (com.unity.inputsystem), including projects
+    /// whose Active Input Handling is the Input System only, where UnityEngine.Input throws. It reads the keyboard, the
+    /// mouse and every Gamepad, so devices that exist only in the Input System (on-screen controls, virtual or mirrored
+    /// gamepads) work too. KeyCodes map through InputSystemMap. "Horizontal" and "Vertical" read the left stick of
+    /// whichever gamepad is pushed furthest; add other axes with SetAxis. Presses and releases count per Input System
+    /// update, so keep the default update mode (dynamic update) for per-frame results.
+    /// </summary>
     public sealed class InputSystemSource : IInputSource
     {
         enum Phase { Held, Down, Up }
@@ -138,18 +149,32 @@ namespace Devlander.RelicEngine
 
         readonly Dictionary<string, Func<float>> axes = new Dictionary<string, Func<float>>(StringComparer.Ordinal);
 
+        /// <summary>
+        /// A source with the Horizontal and Vertical axes on the left stick of whichever gamepad is pushed furthest.
+        /// </summary>
         public InputSystemSource()
         {
             SetAxis("Horizontal", () => LeftStick().x);
             SetAxis("Vertical", () => LeftStick().y);
         }
 
+        /// <summary>
+        /// Whether the key, mouse button or gamepad button the KeyCode stands for is held.
+        /// </summary>
         public bool GetKey(KeyCode key) => Read(key, Phase.Held);
+        /// <summary>
+        /// Whether it was pressed this update.
+        /// </summary>
         public bool GetKeyDown(KeyCode key) => Read(key, Phase.Down);
+        /// <summary>
+        /// Whether it was released this update.
+        /// </summary>
         public bool GetKeyUp(KeyCode key) => Read(key, Phase.Up);
 
-        // An axis this source doesn't have throws ArgumentException, as Input.GetAxisRaw does for an axis missing from the
-        // Input Manager. InputBindings then treats the axis as missing.
+        /// <summary>
+        /// An axis this source doesn't have throws ArgumentException, as Input.GetAxisRaw does for an axis missing from
+        /// the Input Manager. InputBindings then treats the axis as missing.
+        /// </summary>
         public float GetAxisRaw(string axisName)
         {
             if (string.IsNullOrEmpty(axisName)) return 0f;
@@ -161,7 +186,9 @@ namespace Devlander.RelicEngine
             return read();
         }
 
-        // Adds or replaces a named axis, since the Input System has no Input Manager axes. A null reader removes it.
+        /// <summary>
+        /// Adds or replaces a named axis, since the Input System has no Input Manager axes. A null reader removes it.
+        /// </summary>
         public void SetAxis(string axisName, Func<float> read)
         {
             if (string.IsNullOrEmpty(axisName)) throw new ArgumentException("Axis name cannot be null or empty.", nameof(axisName));
@@ -169,9 +196,15 @@ namespace Devlander.RelicEngine
             else axes[axisName] = read;
         }
 
+        /// <summary>
+        /// Whether this source has the axis (Horizontal, Vertical, or one added with SetAxis).
+        /// </summary>
         public bool HasAxis(string axisName) => !string.IsNullOrEmpty(axisName) && axes.ContainsKey(axisName);
 
-        // The left stick of whichever gamepad is pushed furthest, like the legacy joystick axes that read every joystick.
+        /// <summary>
+        /// The left stick of whichever gamepad is pushed furthest, like the legacy joystick axes that read every
+        /// joystick.
+        /// </summary>
         public static Vector2 LeftStick()
         {
             var best = Vector2.zero;
