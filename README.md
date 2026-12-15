@@ -259,7 +259,8 @@ The use cases below that the samples show name the sample file to look at.
 - Make a 2D game: set `RoomGrid.Current = new RoomGrid(16, 10, 1f, RoomPlane.XY)` before anything is built, and create
   the camera with `new CameraRigSettings { Orthographic = true }` (an `OrthographicSize` of 0 fits the room). Tiles,
   doors, edge exits and camera poses then use X east and Y north, with the camera looking along +Z, and doors get a
-  `BoxCollider2D`. Thrown objects and song triggers still need 3D colliders. See the Minimal Adventure 2D sample:
+  `BoxCollider2D`. Thrown objects and song triggers find 2D colliders too (thrown objects fly in the plane from where
+  they're thrown, with `OnHitTarget2D` and `IsWorldGeometry2D` for your own checks). See the Minimal Adventure 2D sample:
   `Adventure2DWorld` (the grid, `BuildRoom` and the 2D build check), `Adventure2DBootstrap` (the orthographic rig and
   `Physics2D` queries) and `Player2D` (a `Rigidbody2D` player).
 - Add post-processing or other camera effects yourself after `CameraRig.Create`; the engine has no render-pipeline dependency.
@@ -348,7 +349,7 @@ editor assemblies, also carries XML documentation (`///` comments), so your IDE 
 |---|---|
 | `DamageKind`, `IDamageReceiver` | A kind of damage (an id and a name) and anything that can be hit. The engine defines only `DamageKind.Throw`; a game defines its own, such as `new DamageKind(0, "Sword")`. |
 | `IBreakableObstacle`, `BreakableObstacleBase` | Obstacles that break from chosen kinds of damage, and can be lifted (the `lift` verb), with a 3D or 2D collider. |
-| `ILiftable`, `ThrownObstacleBase` | Lifting an obstacle overhead, and its flight when thrown (3D physics only). |
+| `ILiftable`, `ThrownObstacleBase` | Lifting an obstacle overhead, and its flight when thrown: 3D physics on XZ; on XY it flies in the plane and finds 2D and 3D colliders. |
 
 **Hazards**
 
@@ -378,7 +379,7 @@ editor assemblies, also carries XML documentation (`///` comments), so your IDE 
 |---|---|
 | `DungeonMapState`, `DungeonCellState`, `DungeonRoomMarkers` | A world's map grid from visited rooms, map and compass items, and room markers. |
 | `WarpRegistry`, `WarpPoint` | Warp points across worlds, which ones have been discovered, and cycling between them. `CaptureState` writes the discovered ids into a save's `warps`; `RestoreState` reads them back, skipping ids with no registered point, and returns how many it restored. |
-| `ISongTrigger`, `SongTriggerUtility` | Objects that react when an instrument is played nearby (3D physics only). |
+| `ISongTrigger`, `SongTriggerUtility` | Objects that react when an instrument is played nearby, found by 3D colliders, and 2D ones too on XY. |
 
 **Camera, sound and animation**
 
@@ -414,8 +415,9 @@ editor assemblies, also carries XML documentation (`///` comments), so your IDE 
   camera; doors remember the plane they were made on.
 - Uses Unity's built-in physics, 2D physics, audio, animation and JSON serialization modules, declared in `package.json`.
 - Doors and breakables use 3D colliders on the XZ plane and 2D colliders on XY (doors get a `BoxCollider2D`; lifting
-  switches off a `Collider2D`). `ThrownObstacleBase` and `SongTriggerUtility` find what they touch with 3D physics
-  (`Physics.OverlapSphere`), so they stay 3D-only on either plane.
+  switches off a `Collider2D`). `ThrownObstacleBase` and `SongTriggerUtility` find what they touch with
+  `Physics.OverlapSphere`, and on XY with `Physics2D.OverlapCircleAll` as well, so 2D colliders come first and 3D ones
+  still work.
 - Editor inspectors live in `Devlander.RelicEngine.Editor`.
 - Tests need `com.unity.test-framework` (1.6.0 tested).
 - Optional: `com.unity.inputsystem` 1.0.0 or newer (1.19.0 tested). `InputSystemSource` and its tests compile only when

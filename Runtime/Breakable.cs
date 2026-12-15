@@ -187,15 +187,33 @@ namespace Devlander.RelicEngine
 
     /// <summary>
     /// Base class for a lifted obstacle in flight. It flies straight until it hits a target, obstacle, or exceeds its
-    /// range, then shatters.
+    /// range, then shatters. On the XZ plane it flies at Height above the floor and finds what it hits with 3D physics.
+    /// On the XY plane (2D games) it flies in the room's plane from where it was thrown, and finds 2D colliders as well
+    /// as 3D ones.
     /// </summary>
     public abstract class ThrownObstacleBase : MonoBehaviour
     {
         protected virtual float Speed => 11f;
         protected virtual float Range => 5f;
         protected virtual float Radius => 0.45f;
+        /// <summary>
+        /// The height above y = 0 it flies at, on the XZ plane only.
+        /// </summary>
         protected virtual float Height => 0.8f;
+        /// <summary>
+        /// The floor it drops to when it shatters, on the XZ plane only.
+        /// </summary>
         protected virtual float FloorY => 0f;
+
+        /// <summary>
+        /// The plane a throw flies on, read at Launch. RoomGrid.Current's plane unless a game overrides it.
+        /// </summary>
+        protected virtual RoomPlane Plane => RoomGrid.Current.Plane;
+
+        /// <summary>
+        /// The plane this throw flies on, set by Launch.
+        /// </summary>
+        public RoomPlane FlightPlane { get; private set; } = RoomPlane.XZ;
 
         /// <summary>
         /// The direction it flies in.
@@ -232,14 +250,15 @@ namespace Devlander.RelicEngine
         /// </summary>
         /// <param name="obstacle">The lifted obstacle being thrown.</param>
         /// <param name="roomRoot">The room it flies in; it is parented there.</param>
-        /// <param name="from">Where it leaves from; it flies at Height above the floor.</param>
-        /// <param name="direction">Which way it flies (normalized).</param>
+        /// <param name="from">Where it leaves from. On XZ it flies at Height above the floor; on XY it flies from here.</param>
+        /// <param name="direction">Which way it flies (normalized), in the room's plane.</param>
         public virtual void Launch(BreakableObstacleBase obstacle, Transform roomRoot, Vector3 from, Vector3 direction)
         {
             Obstacle = obstacle;
             Direction = direction.normalized;
+            FlightPlane = Plane;
             transform.SetParent(roomRoot, true);
-            transform.position = new Vector3(from.x, Height, from.z);
+            transform.position = FlightPlane == RoomPlane.XY ? from : new Vector3(from.x, Height, from.z);
             launchedFrom = transform.position;
             Travelled = 0f;
             Launched = true;
@@ -268,8 +287,25 @@ namespace Devlander.RelicEngine
             }
         }
 
+        /// <summary>
+        /// Looks for something to hit where it is now, and shatters on the first hit. On XY, 2D colliders are checked
+        /// first, then 3D ones.
+        /// </summary>
+        /// <returns>Whether it hit something (and shattered).</returns>
         protected virtual bool CheckCollisions()
         {
+            if (FlightPlane == RoomPlane.XY)
+            {
+                foreach (var hit in Physics2D.OverlapCircleAll(transform.position, Radius, HitMask))
+                {
+                    if (hit != null && OnHitCollider2D(hit))
+                    {
+                        Shatter();
+                        return true;
+                    }
+                }
+            }
+
             foreach (var hit in Physics.OverlapSphere(transform.position, Radius, HitMask))
             {
                 if (OnHitCollider(hit))
@@ -282,6 +318,11 @@ namespace Devlander.RelicEngine
             return false;
         }
 
+        /// <summary>
+        /// Handles touching a 3D collider: the game's target check, another breakable, an IDamageReceiver, then world
+        /// geometry.
+        /// </summary>
+        /// <returns>Whether the flight ends here.</returns>
         protected virtual bool OnHitCollider(Collider hit)
         {
             if (OnHitTarget(hit))
@@ -289,6 +330,27 @@ namespace Devlander.RelicEngine
                 return true;
             }
 
+            return HitBreakableOrReceiver(hit) || IsWorldGeometry(hit);
+        }
+
+        /// <summary>
+        /// Handles touching a 2D collider (XY plane): the same checks as OnHitCollider, through OnHitTarget2D and
+        /// IsWorldGeometry2D.
+        /// </summary>
+        /// <returns>Whether the flight ends here.</returns>
+        protected virtual bool OnHitCollider2D(Collider2D hit)
+        {
+            if (OnHitTarget2D(hit))
+            {
+                return true;
+            }
+
+            return HitBreakableOrReceiver(hit) || IsWorldGeometry2D(hit);
+        }
+
+        // Breaks another breakable or damages a receiver on the collider's object or a parent of it.
+        bool HitBreakableOrReceiver(Component hit)
+        {
             var other = hit.GetComponentInParent<BreakableObstacleBase>();
             if (other != null && other != Obstacle)
             {
@@ -300,11 +362,6 @@ namespace Devlander.RelicEngine
             if (receiver != null)
             {
                 receiver.Hit(transform.position - Direction, 1, DamageKind.Throw);
-                return true;
-            }
-
-            if (IsWorldGeometry(hit))
-            {
                 return true;
             }
 
@@ -322,13 +379,27 @@ namespace Devlander.RelicEngine
         protected virtual bool IsWorldGeometry(Collider hit) => false;
 
         /// <summary>
-        /// Ends the flight: drops it to the floor and shatters the obstacle.
+        /// Game-specific entity hit check for 2D colliders (XY plane).
+        /// </summary>
+        protected virtual bool OnHitTarget2D(Collider2D hit) => false;
+
+        /// <summary>
+        /// Game-specific world / wall geometry check for 2D colliders (XY plane).
+        /// </summary>
+        protected virtual bool IsWorldGeometry2D(Collider2D hit) => false;
+
+        /// <summary>
+        /// Ends the flight and shatters the obstacle. On XZ it drops to the floor first; on XY it stays where it is.
         /// </summary>
         public virtual void Shatter()
         {
             enabled = false;
-            var pos = transform.position;
-            transform.position = new Vector3(pos.x, FloorY, pos.z);
+            if (FlightPlane != RoomPlane.XY)
+            {
+                var pos = transform.position;
+                transform.position = new Vector3(pos.x, FloorY, pos.z);
+            }
+
             if (Obstacle != null)
             {
                 Obstacle.Shatter();

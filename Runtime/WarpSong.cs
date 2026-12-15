@@ -21,7 +21,8 @@ namespace Devlander.RelicEngine
     public static class SongTriggerUtility
     {
         /// <summary>
-        /// Plays a song to every ISongTrigger with a 3D collider within radius, once each.
+        /// Plays a song to every ISongTrigger with a collider within radius, once each. It finds 3D colliders, and 2D
+        /// colliders as well when RoomGrid.Current is on the XY plane (2D games).
         /// </summary>
         /// <param name="origin">Where the song is played.</param>
         /// <param name="radius">How far it carries.</param>
@@ -33,15 +34,29 @@ namespace Devlander.RelicEngine
         {
             var seen = new HashSet<ISongTrigger>();
             bool triggered = false;
+            if (RoomGrid.Current.Plane == RoomPlane.XY)
+            {
+                foreach (var hit in Physics2D.OverlapCircleAll(origin, radius, layerMask))
+                {
+                    triggered |= Play(hit, seen, actor, melodyId);
+                }
+            }
+
             foreach (var hit in Physics.OverlapSphere(origin, radius, layerMask))
             {
-                if (hit == null) continue;
-                var trigger = hit.GetComponentInParent<ISongTrigger>();
-                if (trigger == null || !seen.Add(trigger)) continue;
-                triggered |= trigger.OnSongPlayed(actor, melodyId);
+                triggered |= Play(hit, seen, actor, melodyId);
             }
 
             return triggered;
+        }
+
+        // Plays to the trigger on the collider's object or a parent of it, unless it has already heard this song.
+        static bool Play(Component hit, HashSet<ISongTrigger> seen, IActor actor, int melodyId)
+        {
+            if (hit == null) return false;
+            var trigger = hit.GetComponentInParent<ISongTrigger>();
+            if (trigger == null || !seen.Add(trigger)) return false;
+            return trigger.OnSongPlayed(actor, melodyId);
         }
     }
 

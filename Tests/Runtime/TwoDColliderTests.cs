@@ -1,11 +1,12 @@
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace Devlander.RelicEngine.Tests
 {
-    // Doors and breakables in a 2D game: rooms on the XY plane, with 2D physics colliders.
+    // Doors, breakables, thrown objects and song triggers in a 2D game: rooms on the XY plane, with 2D physics colliders.
     public class TwoDColliderTests
     {
         sealed class ShutterHost : IDoorHost
@@ -23,9 +24,39 @@ namespace Devlander.RelicEngine.Tests
         sealed class Pot : BreakableObstacleBase
         {
             public int Shattered;
+            public Vector3 ShatteredAt;
             public override bool Liftable => true;
-            public override bool BreaksFrom(DamageKind damage) => damage == TestDamage.Sword;
-            protected override void OnShatter() => Shattered++;
+            public override bool BreaksFrom(DamageKind damage) => damage == TestDamage.Sword || damage == DamageKind.Throw;
+
+            protected override void OnShatter()
+            {
+                Shattered++;
+                ShatteredAt = transform.position;
+            }
+        }
+
+        sealed class Throwable : ThrownObstacleBase
+        {
+            protected override int HitMask => ~0;
+        }
+
+        sealed class Target : MonoBehaviour, IDamageReceiver
+        {
+            public readonly List<DamageKind> Hits = new List<DamageKind>();
+            public void Hit(Vector3 fromPosition, int damage, DamageKind kind) => Hits.Add(kind);
+        }
+
+        sealed class Statue : MonoBehaviour, ISongTrigger
+        {
+            public int Calls;
+            public int LastMelody;
+
+            public bool OnSongPlayed(IActor actor, int melodyId)
+            {
+                Calls++;
+                LastMelody = melodyId;
+                return true;
+            }
         }
 
         readonly TestObjects objects = new TestObjects();
@@ -36,13 +67,35 @@ namespace Devlander.RelicEngine.Tests
         {
             savedGrid = RoomGrid.Current;
             RoomGrid.Current = new RoomGrid(10, 8, 1f, RoomPlane.XY);
+            Time.captureDeltaTime = 1f / 60f;   // the same frame time on every machine
         }
 
         [TearDown]
         public void TearDown()
         {
+            Time.captureDeltaTime = 0f;
             RoomGrid.Current = savedGrid;
             objects.DestroyAll();
+        }
+
+        // Waits until the thing is gone, or gives up after some real seconds.
+        static IEnumerator UntilGone(Object thing, float seconds = 5f)
+        {
+            float giveUp = Time.realtimeSinceStartup + seconds;
+            while (thing != null && Time.realtimeSinceStartup < giveUp)
+            {
+                yield return null;
+            }
+        }
+
+        // A pot thrown east from offset, in a room of its own.
+        Pot Throw(Vector3 offset = default)
+        {
+            var room = objects.Make("Room").transform;
+            var go = objects.Make("Pot", offset);
+            var pot = go.AddComponent<Pot>();
+            go.AddComponent<Throwable>().Launch(pot, room, go.transform.position, Vector3.right);
+            return pot;
         }
 
         [UnityTest]
@@ -105,6 +158,82 @@ namespace Devlander.RelicEngine.Tests
             Assert.AreEqual(1, pot.Shattered);
             yield return null;
             Assert.IsTrue(pot == null, "a broken pot is removed");
+        }
+
+        [UnityTest]
+        public IEnumerator AThrowOnTheXYPlaneFliesInThePlaneAndLandsWhereItStops()
+        {
+            var pot = Throw(new Vector3(0f, 1f, 0f));
+            var thrown = pot.GetComponent<Throwable>();
+            Assert.AreEqual(RoomPlane.XY, thrown.FlightPlane);
+            Assert.AreEqual(PlayModeSpace.Origin.y + 1f, pot.transform.position.y, 1e-4f, "no throwing height on XY: it keeps its row");
+
+            yield return UntilGone(pot);
+            Assert.IsTrue(pot == null, "shattered and removed");
+            Assert.AreEqual(1, pot.Shattered);
+            Assert.AreEqual(5f, pot.ShatteredAt.x - PlayModeSpace.Origin.x, 11f / 60f, "it flew its range (to within one frame)");
+            Assert.AreEqual(PlayModeSpace.Origin.y + 1f, pot.ShatteredAt.y, 1e-4f, "it doesn't drop to a floor at y = 0");
+            Assert.AreEqual(PlayModeSpace.Origin.z, pot.ShatteredAt.z, 1e-4f, "and stays on the room's plane");
+        }
+
+        [UnityTest]
+        public IEnumerator AThrownPotHitsA2DDamageReceiverInItsPath()
+        {
+            var targetObject = objects.Make("Target", new Vector3(2f, 0f, 0f));
+            targetObject.AddComponent<BoxCollider2D>();
+            var target = targetObject.AddComponent<Target>();
+            Physics2D.SyncTransforms();
+
+            var pot = Throw();
+            yield return UntilGone(pot);
+            CollectionAssert.AreEqual(new[] { DamageKind.Throw }, target.Hits);
+            Assert.Less(pot.ShatteredAt.x - PlayModeSpace.Origin.x, 2f, "it broke on the target, short of its range");
+        }
+
+        [UnityTest]
+        public IEnumerator AThrownPotBreaksA2DBreakable()
+        {
+            var otherObject = objects.Make("Other pot", new Vector3(2f, 0f, 0f));
+            otherObject.AddComponent<BoxCollider2D>();
+            var other = otherObject.AddComponent<Pot>();
+            Physics2D.SyncTransforms();
+
+            var pot = Throw();
+            yield return UntilGone(pot);
+            yield return null;
+            Assert.AreEqual(1, other.Shattered, "the pot it hit breaks too");
+            Assert.IsTrue(other == null);
+        }
+
+        [Test]
+        public void ASongReachesA2DTriggerOnceAndPassesTheMelody()
+        {
+            var statueObject = objects.Make("Statue", new Vector3(1f, 1f, 0f));
+            statueObject.AddComponent<BoxCollider2D>();
+            statueObject.AddComponent<CircleCollider2D>();
+            var statue = statueObject.AddComponent<Statue>();
+            Physics2D.SyncTransforms();
+
+            Assert.IsTrue(SongTriggerUtility.TriggerNearby(PlayModeSpace.Origin, 3f, ~0, new NoActor(), 42));
+            Assert.AreEqual(1, statue.Calls, "two colliders, one trigger, one song");
+            Assert.AreEqual(42, statue.LastMelody);
+
+            Assert.IsFalse(SongTriggerUtility.TriggerNearby(PlayModeSpace.Origin + new Vector3(10f, 0f, 0f), 3f, ~0, new NoActor(), 42),
+                "out of range");
+            Assert.AreEqual(1, statue.Calls);
+        }
+
+        [Test]
+        public void OnTheXZPlaneASongIgnores2DColliders()
+        {
+            RoomGrid.Current = new RoomGrid(10, 8, 1f);
+            var statueObject = objects.Make("Statue", new Vector3(1f, 0f, 0f));
+            statueObject.AddComponent<BoxCollider2D>();
+            var statue = statueObject.AddComponent<Statue>();
+            Physics2D.SyncTransforms();
+
+            Assert.IsFalse(SongTriggerUtility.TriggerNearby(PlayModeSpace.Origin, 3f, ~0, new NoActor(), 0));
+            Assert.AreEqual(0, statue.Calls);
         }
     }
 }
