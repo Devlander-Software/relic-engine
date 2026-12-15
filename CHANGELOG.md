@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
+Discovered warp points and dug tiles in the save model, edge exits that agree with the tile grid, a Minimal Adventure
+sample that saves and continues, a second sample on the XY plane, and XML documentation for the whole public API. No
+breaking changes: saves written by 0.3.0 load with no discovered warps. Still private; the API may change before 1.0.
+
 ### Added
 - XML documentation for the rest of the public API (`relic-engine#36`, P3): every public type and member of the other 19 runtime files (`AnimDriver`, `Breakable`, `CameraRig`, `ConditionEvaluator`, `Dialogue`, `Door`, `GameSettings`, `Hazards`, `HealthState`, `InputBindings`, `InputSystemSource`, `Interaction`, `Inventory`, `PauseSubscreen`, `Persistent`, `SaveFile`, `SaveState`, `SoundHub`, `WarpSong`) and the three editor files (`RoomDefBaseEditor`, `RoomPainter`, `WorldDefBaseEditor`), interface members included, has a `/// <summary>`. With P2, the whole package is documented. Existing comments became the summaries word for word; the rest were written to match, with `<param>` and `<returns>` where meaning isn't obvious from the name (`DungeonMapState.BuildGrid`, `Door.Create`, `InputBindings.Bind`, `HealthState.ApplyKnockbackFrom`, `ThrownObstacleBase.Launch`, `SongTriggerUtility.TriggerNearby`). The README's API reference introduction says so. No code changed.
 - XML documentation for the room, world and room-loop API (`relic-engine#35`, P2): every public type and member of `RoomGrid`, `TileSet`, `RoomDefBase`, `WorldDefBase`, `RoomSession`, `RoomFlood`, `RoomBuild` and `ProgressionSolver` (interfaces included) has a `/// <summary>`, so IDEs show it on hover. Existing comments became the summaries word for word; the rest were written to match, with `<param>` and `<returns>` where a member's meaning isn't obvious from its name (`ProgressionSolver.Solve`, `RoomBuildPipeline.Build`, `RoomSession`'s constructor, `RoomFlood.NextToReached`). No code changed.
